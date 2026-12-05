@@ -72,7 +72,7 @@ var open_button: Button
 var joystick: VirtualJoystick
 var hp_label: Label
 var world_time := 0.0
-var world_chunks: Node3D
+var world_chunks
 var chunk_update_timer := 0.0
 var nearest_chest: Node3D
 var attack_button: Button
@@ -121,6 +121,7 @@ func _physics_process(delta: float) -> void:
 		if chase.length() > 1.7 and chase.length() < 18:
 			slime.global_position += chase.normalized() * delta * 1.1
 		slime.position.y = 0.62 + sin(world_time*3.2)*0.10
+	_update_mobs(delta)
 	_update_chest_button()
 
 func _build_world() -> void:
@@ -149,7 +150,7 @@ func _build_world() -> void:
 	var ground := StaticBody3D.new()
 	var ground_mesh := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(110,110)
+	plane.size = Vector2(0.1,0.1)
 	ground_mesh.mesh = plane
 	var shader := Shader.new()
 	shader.code = """
@@ -176,7 +177,7 @@ func _build_world() -> void:
 	ground.add_child(ground_mesh)
 	var collision := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(110,0.3,110)
+	shape.size = Vector3(0.1,0.3,0.1)
 	collision.shape = shape
 	collision.position.y = -0.18
 	ground.add_child(collision)
@@ -531,6 +532,16 @@ func _update_chest_button() -> void:
 			nearest_chest = candidate
 	open_button.disabled = not is_instance_valid(nearest_chest) or bool(nearest_chest.get_meta("opened", false))
 	open_button.text = "Abrir baú" if is_instance_valid(nearest_chest) else "Baú distante"
+
+func _update_mobs(delta: float) -> void:
+	for mob in get_tree().get_nodes_in_group("hostile"):
+		if not is_instance_valid(mob):
+			continue
+		var offset: Vector3 = player.global_position - mob.global_position
+		offset.y = 0.0
+		if offset.length() > 1.5 and offset.length() < 12.0:
+			mob.global_position += offset.normalized() * delta * 1.15
+			mob.global_position.y = lerpf(mob.global_position.y, player.global_position.y + 0.35, delta * 2.0)
 
 func _select_hotbar(index: int) -> void:
 	selected_hotbar = index
