@@ -6,7 +6,7 @@ const CHUNK_SIZE := 24
 const VIEW_RADIUS := 1
 const WORLD_SEED := 731942
 const SAVE_PATH := "user://isekai_world.cfg"
-const TERRAIN_STEPS := 12
+const TERRAIN_STEPS := 20
 
 var noise := FastNoiseLite.new()
 var detail_noise := FastNoiseLite.new()
@@ -87,10 +87,38 @@ func _build_terrain(root: Node3D, coord: Vector2i) -> void:
 	var mesh := st.commit()
 	if mesh == null:
 		return
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.roughness = 0.96
-	material.metallic = 0.0
+	var material := ShaderMaterial.new()
+	material.shader = Shader.new()
+	material.shader.code = """
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+varying vec3 world_pos;
+void vertex() {
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+float hash21(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+void fragment() {
+	vec2 p = world_pos.xz * 1.65;
+	vec2 cell = floor(p);
+	vec2 f = fract(p);
+	float n = hash21(cell);
+	float broad = sin(world_pos.x * 0.17 + sin(world_pos.z * 0.13)) * 0.5 + 0.5;
+	float blade = smoothstep(0.46, 0.0, abs(f.x - (0.35 + 0.22 * n + 0.08 * sin(f.y * 9.0 + n * 6.28))));
+	float fleck = step(0.91, hash21(cell + 17.0));
+	vec3 deep = vec3(0.075, 0.19, 0.075);
+	vec3 grass = vec3(0.19, 0.36, 0.105);
+	vec3 light_grass = vec3(0.34, 0.47, 0.16);
+	vec3 col = mix(deep, grass, 0.52 + broad * 0.22 + (n - 0.5) * 0.2);
+	col = mix(col, light_grass, blade * 0.48);
+	col = mix(col, vec3(0.43, 0.40, 0.20), fleck * 0.18);
+	ALBEDO = col;
+	ROUGHNESS = 0.96;
+}
+"""
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mesh.surface_set_material(0, material)
 	var body := StaticBody3D.new()
