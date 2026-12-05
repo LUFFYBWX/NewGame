@@ -10,19 +10,18 @@ permissions:
 
 jobs:
   build-apk:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
       NDK_HOME: /usr/local/lib/android/sdk/ndk/27.2.12479018
       ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/27.2.12479018
-      CARGO_TARGET_AARCH64_LINUX_ANDROID_AR: /usr/local/lib/android/sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar
     steps:
       - name: Baixar codigo
         uses: actions/checkout@v4
 
       - name: Configurar Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -31,8 +30,16 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
-          test -d "$NDK_HOME"
-          test -x "$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
+          TOOLCHAIN="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          test -x "$TOOLCHAIN/llvm-ar"
+          test -x "$TOOLCHAIN/llvm-ranlib"
+          test -x "$TOOLCHAIN/llvm-strip"
+          ln -sf "$TOOLCHAIN/llvm-ar" "$TOOLCHAIN/aarch64-linux-android-ar"
+          ln -sf "$TOOLCHAIN/llvm-ranlib" "$TOOLCHAIN/aarch64-linux-android-ranlib"
+          ln -sf "$TOOLCHAIN/llvm-strip" "$TOOLCHAIN/aarch64-linux-android-strip"
+          test -x "$TOOLCHAIN/aarch64-linux-android-ar"
+          test -x "$TOOLCHAIN/aarch64-linux-android-ranlib"
+          test -x "$TOOLCHAIN/aarch64-linux-android-strip"
 
       - name: Configurar Rust
         run: |
@@ -43,10 +50,14 @@ jobs:
       - name: Compilar APK Android (ARM64)
         run: cargo quad-apk build --release
 
+      - name: Verificar APK gerado
+        run: |
+          find target -type f -name '*.apk' -print -quit | grep -q '\.apk$'
+
       - name: Disponibilizar APK para download
         uses: actions/upload-artifact@v4
         with:
           name: isekai-rebirth-apk
-          path: target/android-artifacts/release/apk/*.apk
+          path: target/**/*.apk
           if-no-files-found: error
           retention-days: 14
