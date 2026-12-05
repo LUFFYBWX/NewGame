@@ -91,6 +91,7 @@ func _build_terrain(root: Node3D, coord: Vector2i) -> void:
 	material.vertex_color_use_as_albedo = true
 	material.roughness = 0.96
 	material.metallic = 0.0
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mesh.surface_set_material(0, material)
 	var body := StaticBody3D.new()
 	body.name = "TerrainCollision"
@@ -180,7 +181,7 @@ func _add_chunk_props(root: Node3D, coord: Vector2i) -> void:
 		"res://assets/nature/Grass_Common_Short.gltf",
 		"res://assets/nature/Grass_Wispy_Short.gltf"
 	]
-	for i in range(5):
+	for i in range(42):
 		var gx := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
 		var gz := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
 		var gwx := coord.x * CHUNK_SIZE + gx
