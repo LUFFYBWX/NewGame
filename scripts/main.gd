@@ -85,6 +85,11 @@ var hotbar_buttons: Array[Button] = []
 var selected_hotbar := 0
 var hp := 100
 var attack_power := 5
+var left_leg_pivot: Node3D
+var right_leg_pivot: Node3D
+var left_arm_pivot: Node3D
+var right_arm_pivot: Node3D
+var walk_cycle := 0.0
 
 func _ready() -> void:
 	randomize()
@@ -131,15 +136,24 @@ func _physics_process(delta: float) -> void:
 	var cam_yaw := camera_pivot.rotation.y if is_instance_valid(camera_pivot) else 0.0
 	var local_move := Vector3(direction.x, 0.0, direction.y)
 	var movement := local_move.rotated(Vector3.UP, cam_yaw)
-	if movement.length() > 0.22:
+	var moving := movement.length() > 0.12
+	if moving:
 		movement = movement.normalized()
 		player.velocity.x = movement.x * 4.2
 		player.velocity.z = movement.z * 4.2
 		var target_angle := atan2(-movement.x, -movement.z)
 		player.rotation.y = lerp_angle(player.rotation.y, target_angle, minf(8.0 * delta, 1.0))
+		walk_cycle += delta * 9.0
 	else:
 		player.velocity.x = move_toward(player.velocity.x,0,18*delta)
 		player.velocity.z = move_toward(player.velocity.z,0,18*delta)
+		walk_cycle = move_toward(walk_cycle, 0.0, delta * 5.0)
+	if is_instance_valid(left_leg_pivot):
+		var swing := sin(walk_cycle) * (0.62 if moving else 0.0)
+		left_leg_pivot.rotation.x = swing
+		right_leg_pivot.rotation.x = -swing
+		left_arm_pivot.rotation.x = -swing * 0.72
+		right_arm_pivot.rotation.x = swing * 0.72
 	player.velocity.y -= 22.0 * delta
 	player.floor_snap_length = 0.45
 	player.safe_margin = 0.08
@@ -269,42 +283,62 @@ func _add_rock(at: Vector3) -> void:
 	add_child(rock)
 
 func _build_player() -> void:
-	player=CharacterBody3D.new()
-	player.name="Aventureiro"
-	player.position=Vector3(12,1.1,12)
-	var collider:=CollisionShape3D.new()
-	var cap:=CapsuleShape3D.new()
-	cap.radius=0.38
-	cap.height=1.8
-	collider.shape=cap
+	player = CharacterBody3D.new()
+	player.name = "Aventureiro"
+	player.position = Vector3(12, 1.1, 12)
+	var collider := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.34
+	cap.height = 1.72
+	collider.shape = cap
+	collider.position.y = 0.86
 	player.add_child(collider)
-	_part(player,BoxMesh.new(),Vector3(0,0.0,0),Vector3(0.72,0.82,0.42),Color("#315b83"))
-	_part(player,BoxMesh.new(),Vector3(0,0.12,-0.015),Vector3(0.76,0.38,0.45),Color("#416f9a"))
-	_part(player,BoxMesh.new(),Vector3(0,-0.30,-0.02),Vector3(0.78,0.13,0.48),Color("#bd914c"))
-	_part(player,BoxMesh.new(),Vector3(0,0.88,0),Vector3(0.48,0.48,0.46),Color("#d9a77e"))
-	_part(player,BoxMesh.new(),Vector3(0,1.15,0.015),Vector3(0.52,0.20,0.5),Color("#49372d"))
-	_part(player,BoxMesh.new(),Vector3(0,0.96,-0.24),Vector3(0.32,0.08,0.035),Color("#f2eee0"))
-	_part(player,BoxMesh.new(),Vector3(-0.48,0.12,0),Vector3(0.25,0.72,0.28),Color("#d9a77e"))
-	_part(player,BoxMesh.new(),Vector3(0.48,0.12,0),Vector3(0.25,0.72,0.28),Color("#d9a77e"))
-	_part(player,BoxMesh.new(),Vector3(-0.20,-0.78,0),Vector3(0.30,0.72,0.34),Color("#344052"))
-	_part(player,BoxMesh.new(),Vector3(0.20,-0.78,0),Vector3(0.30,0.72,0.34),Color("#344052"))
-	_part(player,BoxMesh.new(),Vector3(-0.20,-1.15,-0.04),Vector3(0.34,0.18,0.48),Color("#4b3028"))
-	_part(player,BoxMesh.new(),Vector3(0.20,-1.15,-0.04),Vector3(0.34,0.18,0.48),Color("#4b3028"))
-	_part(player,BoxMesh.new(),Vector3(0.62,0.06,-0.24),Vector3(0.10,0.92,0.12),Color("#d8e0e7"))
-	_part(player,BoxMesh.new(),Vector3(0.62,0.54,-0.24),Vector3(0.20,0.18,0.18),Color("#bd914c"))
-	camera_pivot=Node3D.new()
-	camera_pivot.name="CameraPivot"
-	camera_pivot.position=Vector3(0,2.1,0)
-	camera_pivot.rotation.y=0.0
+
+	# Silhueta humanoide arredondada, sem o aspecto de boneco feito de caixas.
+	var visual := Node3D.new()
+	visual.name = "CharacterVisual"
+	player.add_child(visual)
+	_capsule_part(visual, Vector3(0, 1.02, 0), 0.34, 0.72, Color("#315b83"))
+	_part(visual, SphereMesh.new(), Vector3(0, 1.67, 0), Vector3(0.43, 0.46, 0.40), Color("#d9a77e"))
+	_part(visual, SphereMesh.new(), Vector3(0, 1.88, 0.015), Vector3(0.47, 0.22, 0.43), Color("#49372d"))
+	_part(visual, SphereMesh.new(), Vector3(0, 1.68, -0.19), Vector3(0.29, 0.075, 0.035), Color("#f2eee0"))
+
+	left_arm_pivot = _make_limb(visual, Vector3(-0.39, 1.27, 0), 0.13, 0.62, Color("#d9a77e"))
+	right_arm_pivot = _make_limb(visual, Vector3(0.39, 1.27, 0), 0.13, 0.62, Color("#d9a77e"))
+	left_leg_pivot = _make_limb(visual, Vector3(-0.17, 0.68, 0), 0.16, 0.72, Color("#344052"))
+	right_leg_pivot = _make_limb(visual, Vector3(0.17, 0.68, 0), 0.16, 0.72, Color("#344052"))
+	_capsule_part(visual, Vector3(-0.17, 0.12, -0.07), 0.17, 0.22, Color("#4b3028"))
+	_capsule_part(visual, Vector3(0.17, 0.12, -0.07), 0.17, 0.22, Color("#4b3028"))
+
+	camera_pivot = Node3D.new()
+	camera_pivot.name = "CameraPivot"
+	camera_pivot.position = Vector3(0, 2.1, 0)
 	player.add_child(camera_pivot)
-	var camera:=Camera3D.new()
-	camera.position=Vector3(0,3.8,8.0)
-	camera_pitch=deg_to_rad(-24.0)
-	camera.rotation=Vector3(camera_pitch,0,0)
-	camera.current=true
-	camera.fov=72
+	var camera := Camera3D.new()
+	camera.position = Vector3(0, 3.8, 8.0)
+	camera_pitch = deg_to_rad(-24.0)
+	camera.rotation = Vector3(camera_pitch, 0, 0)
+	camera.current = true
+	camera.fov = 72
 	camera_pivot.add_child(camera)
 	add_child(player)
+
+func _make_limb(parent: Node3D, pivot_position: Vector3, radius: float, length: float, color: Color) -> Node3D:
+	var pivot := Node3D.new()
+	pivot.position = pivot_position
+	parent.add_child(pivot)
+	_capsule_part(pivot, Vector3(0, -length * 0.43, 0), radius, length, color)
+	return pivot
+
+func _capsule_part(parent: Node3D, pos: Vector3, radius: float, height: float, color: Color) -> void:
+	var node := MeshInstance3D.new()
+	var mesh := CapsuleMesh.new()
+	mesh.radius = radius
+	mesh.height = height
+	node.mesh = mesh
+	node.position = pos
+	node.material_override = _mat(color)
+	parent.add_child(node)
 
 func _part(parent: Node3D, mesh: Mesh, pos: Vector3, size: Vector3, color: Color) -> void:
 	var node:=MeshInstance3D.new()
@@ -410,9 +444,10 @@ func _build_hud() -> void:
 	inv_col.add_child(close)
 
 	joystick=VirtualJoystick.new()
-	joystick.position=Vector2(22,-176)
 	joystick.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	joystick.position=Vector2(22,-176)
 	joystick.size=Vector2(150,150)
+	joystick.z_index=5
 	joystick.direction_changed.connect(func(v:Vector2): mobile_direction=v)
 	root.add_child(joystick)
 
