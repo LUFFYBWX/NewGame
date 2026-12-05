@@ -43,6 +43,11 @@ jobs:
           test -x "$TOOLCHAIN/aarch64-linux-android-ar"
           test -x "$TOOLCHAIN/aarch64-linux-android-ranlib"
           test -x "$TOOLCHAIN/aarch64-linux-android-strip"
+          # NDK r27 keeps libunwind inside the Clang runtime directory.
+          UNWIND_LIB="$(find "$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/lib/clang" -path '*/lib/linux/aarch64/libunwind.a' -print -quit)"
+          test -n "$UNWIND_LIB"
+          ln -sf "$UNWIND_LIB" "$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libunwind.a"
+          test -f "$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libunwind.a"
 
       - name: Configurar Rust
         run: |
