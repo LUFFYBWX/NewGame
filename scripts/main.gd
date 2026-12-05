@@ -57,7 +57,9 @@ class VirtualJoystick extends Control:
 
 var player: CharacterBody3D
 var camera_pivot: Node3D
-var camera_pitch := -0.36
+var camera_pitch := deg_to_rad(-24.0)
+var camera_target_pitch := deg_to_rad(-24.0)
+var camera_target_yaw := 0.0
 var camera_pointer := -1
 var camera_last_pos := Vector2.ZERO
 var camera_dragging := false
@@ -90,6 +92,8 @@ var right_leg_pivot: Node3D
 var left_arm_pivot: Node3D
 var right_arm_pivot: Node3D
 var walk_cycle := 0.0
+var camera_sensitivity := 0.0042
+var camera_smoothing := 16.0
 
 func _ready() -> void:
 	randomize()
@@ -312,14 +316,16 @@ func _build_player() -> void:
 
 	camera_pivot = Node3D.new()
 	camera_pivot.name = "CameraPivot"
-	camera_pivot.position = Vector3(0, 2.1, 0)
+	camera_pivot.position = Vector3(0, 1.65, 0)
 	player.add_child(camera_pivot)
 	var camera := Camera3D.new()
-	camera.position = Vector3(0, 3.8, 8.0)
+	camera.position = Vector3(0, 2.15, 6.2)
 	camera_pitch = deg_to_rad(-24.0)
 	camera.rotation = Vector3(camera_pitch, 0, 0)
 	camera.current = true
-	camera.fov = 72
+	camera.fov = 68
+	camera_target_yaw = 0.0
+	camera_target_pitch = camera_pitch
 	camera_pivot.add_child(camera)
 	add_child(player)
 
