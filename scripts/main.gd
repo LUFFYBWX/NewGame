@@ -56,6 +56,11 @@ class VirtualJoystick extends Control:
 		queue_redraw()
 
 var player: CharacterBody3D
+var camera_pivot: Node3D
+var camera_pitch := -0.36
+var camera_pointer := -1
+var camera_last_pos := Vector2.ZERO
+var camera_dragging := false
 var chest: Node3D
 var slime: Node3D
 var mobile_direction := Vector2.ZERO
@@ -99,7 +104,9 @@ func _physics_process(delta: float) -> void:
 		return
 	var keyboard := Input.get_vector("ui_left","ui_right","ui_up","ui_down")
 	var direction := (mobile_direction + keyboard).limit_length()
-	var movement := Vector3(direction.x, 0.0, direction.y)
+	var cam_yaw := camera_pivot.rotation.y if is_instance_valid(camera_pivot) else 0.0
+	var local_move := Vector3(direction.x, 0.0, direction.y)
+	var movement := local_move.rotated(Vector3.UP, cam_yaw)
 	if movement.length() > 0.22:
 		movement = movement.normalized()
 		player.velocity.x = movement.x * 4.2
@@ -110,7 +117,12 @@ func _physics_process(delta: float) -> void:
 		player.velocity.x = move_toward(player.velocity.x,0,18*delta)
 		player.velocity.z = move_toward(player.velocity.z,0,18*delta)
 	player.velocity.y -= 22.0 * delta
+	player.floor_snap_length = 0.45
+	player.safe_margin = 0.08
 	player.move_and_slide()
+	if player.global_position.y < -12.0:
+		player.global_position = Vector3(player.global_position.x, 3.0, player.global_position.z)
+		player.velocity = Vector3.ZERO
 	chunk_update_timer -= delta
 	if chunk_update_timer <= 0.0 and is_instance_valid(world_chunks):
 		world_chunks.update_around(player)
@@ -123,6 +135,53 @@ func _physics_process(delta: float) -> void:
 		slime.position.y = 0.62 + sin(world_time*3.2)*0.10
 	_update_mobs(delta)
 	_update_chest_button()
+
+
+func _on_camera_gui_input(event: InputEvent) -> void:
+	if inventory_panel != null and inventory_panel.visible:
+		return
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			if camera_pointer == -1 and _camera_touch_allowed(event.position):
+				camera_pointer = event.index
+				camera_last_pos = event.position
+				camera_dragging = true
+		else:
+			if event.index == camera_pointer:
+				camera_pointer = -1
+				camera_dragging = false
+	elif event is InputEventScreenDrag and event.index == camera_pointer:
+		_rotate_camera(event.position)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed and _camera_touch_allowed(event.position):
+			camera_last_pos = event.position
+			camera_dragging = true
+		else:
+			camera_dragging = false
+	elif event is InputEventMouseMotion and camera_dragging:
+		_rotate_camera(event.position)
+
+func _camera_touch_allowed(pos: Vector2) -> bool:
+	var viewport_size := get_viewport().get_visible_rect().size
+	# Keep the lower-left joystick and lower-right action buttons dedicated to their controls.
+	if pos.x < viewport_size.x * 0.43 and pos.y > viewport_size.y * 0.57:
+		return false
+	if pos.x > viewport_size.x * 0.70 and pos.y > viewport_size.y * 0.58:
+		return false
+	if pos.y < 105.0 and pos.x < 290.0:
+		return false
+	return true
+
+func _rotate_camera(pos: Vector2) -> void:
+	var delta_pos := pos - camera_last_pos
+	camera_last_pos = pos
+	if not is_instance_valid(camera_pivot):
+		return
+	camera_pivot.rotation.y -= delta_pos.x * 0.006
+	camera_pitch = clampf(camera_pitch - delta_pos.y * 0.004, deg_to_rad(-48.0), deg_to_rad(8.0))
+	var cam := camera_pivot.get_child(0) as Camera3D
+	if cam != null:
+		cam.rotation.x = camera_pitch
 
 func _build_world() -> void:
 	var env := WorldEnvironment.new()
@@ -276,15 +335,18 @@ func _build_player() -> void:
 	_part(player,CapsuleMesh.new(),Vector3(0.19,-0.72,0),Vector3(0.32,0.78,0.34),Color("#4b5265"))
 	_part(player,BoxMesh.new(),Vector3(0.58,0.05,-0.28),Vector3(0.09,0.95,0.12),Color("#c9cbd1"))
 	_part(player,BoxMesh.new(),Vector3(0.58,0.05,-0.36),Vector3(0.16,0.18,0.18),Color("#9c7445"))
-	var pivot:=Node3D.new()
-	pivot.position=Vector3(0,2.1,0)
-	player.add_child(pivot)
+	camera_pivot=Node3D.new()
+	camera_pivot.name="CameraPivot"
+	camera_pivot.position=Vector3(0,2.1,0)
+	camera_pivot.rotation.y=0.0
+	player.add_child(camera_pivot)
 	var camera:=Camera3D.new()
 	camera.position=Vector3(0,4.7,10.5)
-	camera.rotation_degrees=Vector3(-21,0,0)
+	camera_pitch=deg_to_rad(-21.0)
+	camera.rotation=Vector3(camera_pitch,0,0)
 	camera.current=true
 	camera.fov=72
-	pivot.add_child(camera)
+	camera_pivot.add_child(camera)
 	add_child(player)
 
 func _part(parent: Node3D, mesh: Mesh, pos: Vector3, size: Vector3, color: Color) -> void:
@@ -317,6 +379,7 @@ func _build_hud() -> void:
 	var root:=Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(root)
+	root.gui_input.connect(_on_camera_gui_input)
 
 	var top:=PanelContainer.new()
 	top.position=Vector2(16,14)
