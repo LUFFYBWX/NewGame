@@ -137,6 +137,13 @@ func _physics_process(delta: float) -> void:
 		return
 	var keyboard := Input.get_vector("ui_left","ui_right","ui_up","ui_down")
 	var direction := (mobile_direction + keyboard).limit_length()
+	if is_instance_valid(camera_pivot):
+		var camera_weight := 1.0 - exp(-camera_smoothing * delta)
+		camera_pivot.rotation.y = lerp_angle(camera_pivot.rotation.y, camera_target_yaw, camera_weight)
+		camera_pitch = lerp(camera_pitch, camera_target_pitch, camera_weight)
+		var active_camera := camera_pivot.get_child(0) as Camera3D
+		if active_camera != null:
+			active_camera.rotation.x = camera_pitch
 	var cam_yaw := camera_pivot.rotation.y if is_instance_valid(camera_pivot) else 0.0
 	var local_move := Vector3(direction.x, 0.0, direction.y)
 	var movement := local_move.rotated(Vector3.UP, cam_yaw)
@@ -195,11 +202,8 @@ func _rotate_camera(pos: Vector2) -> void:
 	camera_last_pos = pos
 	if not is_instance_valid(camera_pivot):
 		return
-	camera_pivot.rotation.y -= delta_pos.x * 0.0035
-	camera_pitch = clampf(camera_pitch - delta_pos.y * 0.0030, deg_to_rad(-58.0), deg_to_rad(-8.0))
-	var cam := camera_pivot.get_child(0) as Camera3D
-	if cam != null:
-		cam.rotation.x = camera_pitch
+	camera_target_yaw = wrapf(camera_target_yaw - delta_pos.x * camera_sensitivity, -TAU, TAU)
+	camera_target_pitch = clampf(camera_target_pitch - delta_pos.y * camera_sensitivity * 0.72, deg_to_rad(-52.0), deg_to_rad(-12.0))
 
 func _build_world() -> void:
 	var env := WorldEnvironment.new()
