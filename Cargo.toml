@@ -9,8 +9,8 @@ macroquad = "0.4"
 [package.metadata.android]
 package_name = "com.luffybwx.isekairebirth"
 label = "Isekai Rebirth"
-android_version = 35
-target_sdk_version = 35
+android_version = 29
+target_sdk_version = 29
 min_sdk_version = 23
 build_targets = ["aarch64-linux-android"]
 
