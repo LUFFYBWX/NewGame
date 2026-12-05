@@ -11,6 +11,7 @@ permissions:
 jobs:
   build-apk:
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
@@ -20,55 +21,146 @@ jobs:
       - name: Baixar codigo
         uses: actions/checkout@v4
 
-      - name: Configurar Java
+      - name: Instalar Java 17 para ferramentas Android
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Aceitar licencas e instalar Android SDK e NDK
+      - name: Guardar caminho do Java 17 para D8
+        shell: bash
+        run: echo "JAVA17_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+
+      - name: Instalar Android SDK e NDK
+        shell: bash
         run: |
+          set -euo pipefail
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
-          TOOLCHAIN="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          test -x "$TOOLCHAIN/llvm-ar"
-          test -x "$TOOLCHAIN/llvm-ranlib"
-          test -x "$TOOLCHAIN/llvm-strip"
-          test -x "$TOOLCHAIN/llvm-readelf"
-          test -x "$TOOLCHAIN/ld.lld"
-          ln -sf "$TOOLCHAIN/ld.lld" "$TOOLCHAIN/aarch64-linux-android-ld"
-          ln -sf "$TOOLCHAIN/llvm-ar" "$TOOLCHAIN/aarch64-linux-android-ar"
-          ln -sf "$TOOLCHAIN/llvm-ranlib" "$TOOLCHAIN/aarch64-linux-android-ranlib"
-          ln -sf "$TOOLCHAIN/llvm-strip" "$TOOLCHAIN/aarch64-linux-android-strip"
-          ln -sf "$TOOLCHAIN/llvm-readelf" "$TOOLCHAIN/aarch64-linux-android-readelf"
-          test -x "$TOOLCHAIN/aarch64-linux-android-ld"
-          test -x "$TOOLCHAIN/aarch64-linux-android-ar"
-          test -x "$TOOLCHAIN/aarch64-linux-android-ranlib"
-          test -x "$TOOLCHAIN/aarch64-linux-android-strip"
-          test -x "$TOOLCHAIN/aarch64-linux-android-readelf"
-          # NDK r27 keeps libunwind inside the Clang runtime directory.
-          UNWIND_LIB="$(find "$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64" \( -path '*/lib/clang/*/lib/linux/aarch64/libunwind.a' -o -path '*/lib64/clang/*/lib/linux/aarch64/libunwind.a' \) -print -quit)"
-          test -n "$UNWIND_LIB"
-          ln -sf "$UNWIND_LIB" "$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libunwind.a"
-          test -f "$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libunwind.a"
 
-      - name: Configurar Rust
+      # cargo-quad-apk 0.1.4 requires Java 8's rt.jar.
+      - name: Instalar Java 8 para o empacotador antigo
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '8'
+
+      - name: Preparar compatibilidade do Android NDK
+        shell: bash
         run: |
+          set -euo pipefail
+          PRE="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64"
+          TOOLCHAIN="$PRE/bin"
+          for tool in llvm-ar llvm-ranlib llvm-strip llvm-readelf ld.lld; do
+            test -x "$TOOLCHAIN/$tool"
+          done
+          ln -sf llvm-ar "$TOOLCHAIN/aarch64-linux-android-ar"
+          ln -sf llvm-ranlib "$TOOLCHAIN/aarch64-linux-android-ranlib"
+          ln -sf llvm-strip "$TOOLCHAIN/aarch64-linux-android-strip"
+          ln -sf llvm-readelf "$TOOLCHAIN/aarch64-linux-android-readelf"
+          ln -sf ld.lld "$TOOLCHAIN/aarch64-linux-android-ld"
+          for tool in aarch64-linux-android-ar aarch64-linux-android-ranlib aarch64-linux-android-strip aarch64-linux-android-readelf aarch64-linux-android-ld; do
+            test -x "$TOOLCHAIN/$tool"
+          done
+          UNWIND_LIB="$(find "$PRE" \( -path '*/lib/clang/*/lib/linux/aarch64/libunwind.a' -o -path '*/lib64/clang/*/lib/linux/aarch64/libunwind.a' \) -print -quit)"
+          test -n "$UNWIND_LIB"
+          GCC_RUNTIME="$PRE/lib/gcc/aarch64-linux-android/4.9.x"
+          mkdir -p "$GCC_RUNTIME"
+          ln -sf "$UNWIND_LIB" "$GCC_RUNTIME/libunwind.a"
+          test -f "$GCC_RUNTIME/libunwind.a"
+
+      - name: Criar adaptador dx para D8
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          test -x "$BUILD_TOOLS/d8"
+          cat > "$BUILD_TOOLS/dx" <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          TOOL_DIR="$(cd "$(dirname "$0")" && pwd)"
+          OUTPUT=""
+          MIN_API="1"
+          INPUTS=()
+          while (($#)); do
+            case "$1" in
+              --dex) shift ;;
+              --output=*) OUTPUT="\${1#*=}"; shift ;;
+              --output) OUTPUT="$2"; shift 2 ;;
+              --min-sdk-version) MIN_API="$2"; shift 2 ;;
+              --min-sdk-version=*) MIN_API="\${1#*=}"; shift ;;
+              *) INPUTS+=("$1"); shift ;;
+            esac
+          done
+          if [[ -z "$OUTPUT" || \${#INPUTS[@]} -eq 0 ]]; then
+            echo "dx adapter: missing output or input" >&2
+            exit 2
+          fi
+          if [[ -z "\${JAVA17_HOME:-}" || ! -x "$JAVA17_HOME/bin/java" ]]; then
+            echo "Java 17 was not preserved for D8." >&2
+            exit 1
+          fi
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          export JAVA_HOME="$JAVA17_HOME"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          DEX_INPUTS=()
+          INDEX=0
+          for INPUT in "\${INPUTS[@]}"; do
+            if [[ -d "$INPUT" ]]; then
+              find "$INPUT" -type f -name '*.class' -print -quit | grep -q .
+              ARCHIVE="$TMP/program-$INDEX.jar"
+              (cd "$INPUT" && "$JAVA_HOME/bin/jar" cf "$ARCHIVE" .)
+              DEX_INPUTS+=("$ARCHIVE")
+            else
+              DEX_INPUTS+=("$INPUT")
+            fi
+            INDEX=$((INDEX + 1))
+          done
+          "$TOOL_DIR/d8" --min-api "$MIN_API" --output "$TMP" "\${DEX_INPUTS[@]}"
+          mkdir -p "$(dirname "$OUTPUT")"
+          test -f "$TMP/classes.dex"
+          cp "$TMP/classes.dex" "$OUTPUT"
+          SH
+          chmod +x "$BUILD_TOOLS/dx"
+          test -x "$BUILD_TOOLS/dx"
+
+      - name: Configurar Rust e gerar lockfile compativel
+        shell: bash
+        run: |
+          set -euo pipefail
           rustup update stable
           rustup target add aarch64-linux-android
+          cargo generate-lockfile
+          sed -i 's/^version = 4$/version = 3/' Cargo.lock
+          head -n 5 Cargo.lock
           cargo install cargo-quad-apk --locked
 
-      - name: Compilar APK Android (ARM64)
-        run: cargo quad-apk build --release
+      - name: Compilar APK Android ARM64
+        shell: bash
+        run: |
+          set -euo pipefail
+          TOOLCHAIN="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export PATH="$TOOLCHAIN:$PATH"
+          cargo --locked quad-apk build --release --target aarch64-linux-android
 
       - name: Verificar APK gerado
+        shell: bash
         run: |
-          find target -type f -name '*.apk' -print -quit | grep -q '\.apk$'
+          set -euo pipefail
+          APK="$(find target -type f -name '*.apk' -print -quit)"
+          if [ -z "$APK" ]; then
+            echo "APK nao encontrado. Arquivos gerados:"
+            find target -maxdepth 8 -type f | sort | tail -n 120
+            exit 1
+          fi
+          echo "APK encontrado: $APK"
+          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
 
       - name: Disponibilizar APK para download
         uses: actions/upload-artifact@v4
         with:
           name: isekai-rebirth-apk
-          path: target/**/*.apk
+          path: \${{ env.APK_PATH }}
           if-no-files-found: error
           retention-days: 14
