@@ -206,54 +206,8 @@ func _build_world() -> void:
 	sun.shadow_enabled = true
 	add_child(sun)
 
-	var ground := StaticBody3D.new()
-	var ground_mesh := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(0.1,0.1)
-	ground_mesh.mesh = plane
-	var shader := Shader.new()
-	shader.code = """
-	shader_type spatial;
-	render_mode diffuse_burley;
-	float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-	void fragment(){
-		vec2 p=UV*vec2(110.0);
-		float n=hash(floor(p*1.8));
-		float fine=hash(floor(p*13.0));
-		vec3 a=vec3(0.12,0.22,0.14);
-		vec3 b=vec3(0.24,0.34,0.18);
-		vec3 c=vec3(0.34,0.31,0.19);
-		vec3 col=mix(a,b,smoothstep(0.25,0.8,n));
-		col=mix(col,c,step(0.91,fine)*0.45);
-		ALBEDO=col;
-		ROUGHNESS=0.96;
-	}
-	"""
-	var ground_mat := ShaderMaterial.new()
-	ground_mat.shader = shader
-	ground_mesh.material_override = ground_mat
-	ground_mesh.position.y = -0.04
-	ground.add_child(ground_mesh)
-	var collision := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(2000.0,0.5,2000.0)
-	collision.shape = shape
-	collision.position.y = -12.0
-	ground.add_child(collision)
-	add_child(ground)
 
 	_add_tower(Vector3(0,0,-20))
-	for i in range(42):
-		var angle := randf()*TAU
-		var radius := randf_range(13,46)
-		var p := Vector3(cos(angle)*radius,0,sin(angle)*radius)
-		if Vector2(p.x,p.z).length() > 9 and p.distance_to(Vector3(0,0,-20)) > 8:
-			_add_tree(p)
-	for i in range(24):
-		var x := randf_range(-45,45)
-		var z := randf_range(-45,45)
-		if absf(x)>5 or absf(z)>5:
-			_add_rock(Vector3(x,0,z))
 
 func _add_tower(at: Vector3) -> void:
 	var tower := MeshInstance3D.new()
