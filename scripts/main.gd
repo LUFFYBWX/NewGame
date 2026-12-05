@@ -94,9 +94,33 @@ func _ready() -> void:
 	world_chunks.name = "WorldChunks"
 	add_child(world_chunks)
 	world_chunks.update_around(player)
+	player.global_position.y = world_chunks.height_at(player.global_position.x, player.global_position.z) + 1.45
 	_build_hud()
 	_refresh_inventory()
 	_update_hud()
+
+func _input(event: InputEvent) -> void:
+	if inventory_panel != null and inventory_panel.visible:
+		return
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			if camera_pointer == -1 and _camera_touch_allowed(event.position):
+				camera_pointer = event.index
+				camera_last_pos = event.position
+				camera_dragging = true
+		elif event.index == camera_pointer:
+			camera_pointer = -1
+			camera_dragging = false
+	elif event is InputEventScreenDrag and event.index == camera_pointer:
+		_rotate_camera(event.position)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed and _camera_touch_allowed(event.position):
+			camera_last_pos = event.position
+			camera_dragging = true
+		elif not event.pressed:
+			camera_dragging = false
+	elif event is InputEventMouseMotion and camera_dragging:
+		_rotate_camera(event.position)
 
 func _physics_process(delta: float) -> void:
 	world_time += delta
@@ -137,30 +161,6 @@ func _physics_process(delta: float) -> void:
 	_update_chest_button()
 
 
-func _on_camera_gui_input(event: InputEvent) -> void:
-	if inventory_panel != null and inventory_panel.visible:
-		return
-	if event is InputEventScreenTouch:
-		if event.pressed:
-			if camera_pointer == -1 and _camera_touch_allowed(event.position):
-				camera_pointer = event.index
-				camera_last_pos = event.position
-				camera_dragging = true
-		else:
-			if event.index == camera_pointer:
-				camera_pointer = -1
-				camera_dragging = false
-	elif event is InputEventScreenDrag and event.index == camera_pointer:
-		_rotate_camera(event.position)
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		if event.pressed and _camera_touch_allowed(event.position):
-			camera_last_pos = event.position
-			camera_dragging = true
-		else:
-			camera_dragging = false
-	elif event is InputEventMouseMotion and camera_dragging:
-		_rotate_camera(event.position)
-
 func _camera_touch_allowed(pos: Vector2) -> bool:
 	var viewport_size := get_viewport().get_visible_rect().size
 	# Keep the lower-left joystick and lower-right action buttons dedicated to their controls.
@@ -177,8 +177,8 @@ func _rotate_camera(pos: Vector2) -> void:
 	camera_last_pos = pos
 	if not is_instance_valid(camera_pivot):
 		return
-	camera_pivot.rotation.y -= delta_pos.x * 0.006
-	camera_pitch = clampf(camera_pitch - delta_pos.y * 0.004, deg_to_rad(-48.0), deg_to_rad(8.0))
+	camera_pivot.rotation.y -= delta_pos.x * 0.0035
+	camera_pitch = clampf(camera_pitch - delta_pos.y * 0.0030, deg_to_rad(-58.0), deg_to_rad(-8.0))
 	var cam := camera_pivot.get_child(0) as Camera3D
 	if cam != null:
 		cam.rotation.x = camera_pitch
@@ -324,25 +324,28 @@ func _build_player() -> void:
 	cap.height=1.8
 	collider.shape=cap
 	player.add_child(collider)
-	_part(player,CapsuleMesh.new(),Vector3(0,0.05,0),Vector3(0.78,0.9,0.55),Color("#334b70"))
-	var torso:=player.get_child(1) as MeshInstance3D
-	torso.position.y=0.0
-	_part(player,SphereMesh.new(),Vector3(0,0.82,0),Vector3(0.48,0.48,0.45),Color("#e6b98e"))
-	_part(player,BoxMesh.new(),Vector3(0,0.55,-0.05),Vector3(0.84,0.16,0.58),Color("#b88a45"))
-	_part(player,CapsuleMesh.new(),Vector3(-0.48,0.08,0),Vector3(0.28,0.75,0.3),Color("#d0d4db"))
-	_part(player,CapsuleMesh.new(),Vector3(0.48,0.08,0),Vector3(0.28,0.75,0.3),Color("#d0d4db"))
-	_part(player,CapsuleMesh.new(),Vector3(-0.19,-0.72,0),Vector3(0.32,0.78,0.34),Color("#4b5265"))
-	_part(player,CapsuleMesh.new(),Vector3(0.19,-0.72,0),Vector3(0.32,0.78,0.34),Color("#4b5265"))
-	_part(player,BoxMesh.new(),Vector3(0.58,0.05,-0.28),Vector3(0.09,0.95,0.12),Color("#c9cbd1"))
-	_part(player,BoxMesh.new(),Vector3(0.58,0.05,-0.36),Vector3(0.16,0.18,0.18),Color("#9c7445"))
+	_part(player,BoxMesh.new(),Vector3(0,0.0,0),Vector3(0.72,0.82,0.42),Color("#315b83"))
+	_part(player,BoxMesh.new(),Vector3(0,0.12,-0.015),Vector3(0.76,0.38,0.45),Color("#416f9a"))
+	_part(player,BoxMesh.new(),Vector3(0,-0.30,-0.02),Vector3(0.78,0.13,0.48),Color("#bd914c"))
+	_part(player,BoxMesh.new(),Vector3(0,0.88,0),Vector3(0.48,0.48,0.46),Color("#d9a77e"))
+	_part(player,BoxMesh.new(),Vector3(0,1.15,0.015),Vector3(0.52,0.20,0.5),Color("#49372d"))
+	_part(player,BoxMesh.new(),Vector3(0,0.96,-0.24),Vector3(0.32,0.08,0.035),Color("#f2eee0"))
+	_part(player,BoxMesh.new(),Vector3(-0.48,0.12,0),Vector3(0.25,0.72,0.28),Color("#d9a77e"))
+	_part(player,BoxMesh.new(),Vector3(0.48,0.12,0),Vector3(0.25,0.72,0.28),Color("#d9a77e"))
+	_part(player,BoxMesh.new(),Vector3(-0.20,-0.78,0),Vector3(0.30,0.72,0.34),Color("#344052"))
+	_part(player,BoxMesh.new(),Vector3(0.20,-0.78,0),Vector3(0.30,0.72,0.34),Color("#344052"))
+	_part(player,BoxMesh.new(),Vector3(-0.20,-1.15,-0.04),Vector3(0.34,0.18,0.48),Color("#4b3028"))
+	_part(player,BoxMesh.new(),Vector3(0.20,-1.15,-0.04),Vector3(0.34,0.18,0.48),Color("#4b3028"))
+	_part(player,BoxMesh.new(),Vector3(0.62,0.06,-0.24),Vector3(0.10,0.92,0.12),Color("#d8e0e7"))
+	_part(player,BoxMesh.new(),Vector3(0.62,0.54,-0.24),Vector3(0.20,0.18,0.18),Color("#bd914c"))
 	camera_pivot=Node3D.new()
 	camera_pivot.name="CameraPivot"
 	camera_pivot.position=Vector3(0,2.1,0)
 	camera_pivot.rotation.y=0.0
 	player.add_child(camera_pivot)
 	var camera:=Camera3D.new()
-	camera.position=Vector3(0,4.7,10.5)
-	camera_pitch=deg_to_rad(-21.0)
+	camera.position=Vector3(0,3.8,8.0)
+	camera_pitch=deg_to_rad(-24.0)
 	camera.rotation=Vector3(camera_pitch,0,0)
 	camera.current=true
 	camera.fov=72
@@ -379,8 +382,7 @@ func _build_hud() -> void:
 	var root:=Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(root)
-	root.gui_input.connect(_on_camera_gui_input)
-
+	
 	var top:=PanelContainer.new()
 	top.position=Vector2(16,14)
 	top.custom_minimum_size=Vector2(260,78)
