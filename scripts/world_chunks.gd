@@ -65,17 +65,22 @@ func _make_chunk(coord: Vector2i) -> Node3D:
 func _build_terrain(root: Node3D, coord: Vector2i) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cell_size := float(CHUNK_SIZE) / float(TERRAIN_STEPS)
 	for z in range(TERRAIN_STEPS + 1):
 		for x in range(TERRAIN_STEPS + 1):
-			var p00 := Vector3(float(x), height_at(coord.x * CHUNK_SIZE + x, coord.y * CHUNK_SIZE + z), float(z))
+			var lx := float(x) * cell_size
+			var lz := float(z) * cell_size
+			var wx := float(coord.x * CHUNK_SIZE) + lx
+			var wz := float(coord.y * CHUNK_SIZE) + lz
+			var p00 := Vector3(lx, height_at(wx, wz), lz)
 			if x == TERRAIN_STEPS or z == TERRAIN_STEPS:
 				continue
-			var p10 := Vector3(float(x + 1), height_at(coord.x * CHUNK_SIZE + x + 1, coord.y * CHUNK_SIZE + z), float(z))
-			var p01 := Vector3(float(x), height_at(coord.x * CHUNK_SIZE + x, coord.y * CHUNK_SIZE + z + 1), float(z + 1))
-			var p11 := Vector3(float(x + 1), height_at(coord.x * CHUNK_SIZE + x + 1, coord.y * CHUNK_SIZE + z + 1), float(z + 1))
-			var wx := coord.x * CHUNK_SIZE + x
-			var wz := coord.y * CHUNK_SIZE + z
-			var tint := _ground_color(wx, wz)
+			var lx1 := float(x + 1) * cell_size
+			var lz1 := float(z + 1) * cell_size
+			var p10 := Vector3(lx1, height_at(float(coord.x * CHUNK_SIZE) + lx1, wz), lz)
+			var p01 := Vector3(lx, height_at(wx, float(coord.y * CHUNK_SIZE) + lz1), lz1)
+			var p11 := Vector3(lx1, height_at(float(coord.x * CHUNK_SIZE) + lx1, float(coord.y * CHUNK_SIZE) + lz1), lz1)
+			var tint := _ground_color(roundi(wx), roundi(wz))
 			_add_triangle(st, p00, p01, p10, tint)
 			_add_triangle(st, p10, p01, p11, tint)
 	st.generate_normals()
