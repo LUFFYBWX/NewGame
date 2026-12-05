@@ -119,39 +119,56 @@ func _ground_color(x: int, z: int) -> Color:
 func _add_chunk_props(root: Node3D, coord: Vector2i) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector3i(coord.x, 0, coord.y) + Vector3i(WORLD_SEED, 0, WORLD_SEED))
-	var trunk_mesh := CylinderMesh.new()
-	trunk_mesh.top_radius = 0.19
-	trunk_mesh.bottom_radius = 0.31
-	trunk_mesh.height = 3.6
-	var canopy_mesh := SphereMesh.new()
-	canopy_mesh.radius = 1.0
-	canopy_mesh.height = 2.0
-	var rock_mesh := SphereMesh.new()
-	rock_mesh.radius = 0.7
-	rock_mesh.height = 1.0
-	var trunk_transforms: Array[Transform3D] = []
-	var canopy_transforms: Array[Transform3D] = []
-	var canopy_colors: Array[Color] = []
-	var rock_transforms: Array[Transform3D] = []
-	for i in range(10):
+	var tree_paths := [
+		"res://assets/nature/CommonTree_1.gltf",
+		"res://assets/nature/CommonTree_2.gltf",
+		"res://assets/nature/CommonTree_3.gltf",
+		"res://assets/nature/CommonTree_4.gltf",
+		"res://assets/nature/CommonTree_5.gltf",
+		"res://assets/nature/Pine_1.gltf",
+		"res://assets/nature/Pine_2.gltf",
+		"res://assets/nature/Pine_3.gltf",
+		"res://assets/nature/TwistedTree_1.gltf"
+	]
+	var rock_paths := [
+		"res://assets/nature/Rock_Medium_1.gltf",
+		"res://assets/nature/Rock_Medium_2.gltf",
+		"res://assets/nature/Rock_Medium_3.gltf"
+	]
+	var bush_scene := load("res://assets/nature/Bush_Common.gltf") as PackedScene
+	var fern_scene := load("res://assets/nature/Fern_1.gltf") as PackedScene
+	for i in range(7):
 		var x := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
 		var z := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
 		var world_x := coord.x * CHUNK_SIZE + x
 		var world_z := coord.y * CHUNK_SIZE + z
 		if Vector2(world_x, world_z).length() < 10.0:
 			continue
-		var y := height_at(world_x, world_z)
-		var scale := rng.randf_range(0.82, 1.28)
-		var rotation := rng.randf_range(0.0, TAU)
-		trunk_transforms.append(Transform3D(Basis(Vector3.UP, rotation).scaled(Vector3(scale, scale, scale)), Vector3(x, y + 1.8 * scale, z)))
-		canopy_transforms.append(Transform3D(Basis(Vector3.UP, rotation).scaled(Vector3(1.35 * scale, 1.55 * scale, 1.35 * scale)), Vector3(x, y + 4.05 * scale, z)))
-		canopy_colors.append([Color("#315c3d"), Color("#3f7047"), Color("#557f4b")][rng.randi_range(0, 2)])
-		if rng.randf() < 0.42:
-			var rock_scale := rng.randf_range(0.55, 1.15)
-			rock_transforms.append(Transform3D(Basis(Vector3.UP, rotation).scaled(Vector3(rock_scale * 1.3, rock_scale, rock_scale)), Vector3(x + rng.randf_range(-1.5, 1.5), y + 0.28 * rock_scale, z + rng.randf_range(-1.5, 1.5))))
-	_add_multimesh(root, trunk_mesh, trunk_transforms, Color("#725039"), "TreeTrunks")
-	_add_multimesh(root, canopy_mesh, canopy_transforms, Color("#47734a"), "TreeCanopies", canopy_colors)
-	_add_multimesh(root, rock_mesh, rock_transforms, Color("#747d79"), "Rocks")
+		var tree_scene := load(tree_paths[rng.randi_range(0, tree_paths.size() - 1)]) as PackedScene
+		if tree_scene != null:
+			var tree := tree_scene.instantiate() as Node3D
+			tree.position = Vector3(x, height_at(world_x, world_z), z)
+			var tree_scale := rng.randf_range(0.78, 1.08)
+			tree.scale = Vector3.ONE * tree_scale
+			tree.rotation.y = rng.randf_range(0.0, TAU)
+			tree.name = "QuaterniusTree"
+			root.add_child(tree)
+		if rng.randf() < 0.52:
+			var rock_scene := load(rock_paths[rng.randi_range(0, rock_paths.size() - 1)]) as PackedScene
+			if rock_scene != null:
+				var rock := rock_scene.instantiate() as Node3D
+				rock.position = Vector3(x + rng.randf_range(-2.0, 2.0), height_at(world_x, world_z), z + rng.randf_range(-2.0, 2.0))
+				rock.scale = Vector3.ONE * rng.randf_range(0.45, 0.82)
+				rock.rotation.y = rng.randf_range(0.0, TAU)
+				root.add_child(rock)
+		if rng.randf() < 0.48:
+			var foliage_scene: PackedScene = bush_scene if rng.randf() < 0.58 else fern_scene
+			if foliage_scene != null:
+				var foliage := foliage_scene.instantiate() as Node3D
+				foliage.position = Vector3(x + rng.randf_range(-2.5, 2.5), height_at(world_x, world_z), z + rng.randf_range(-2.5, 2.5))
+				foliage.scale = Vector3.ONE * rng.randf_range(0.55, 0.9)
+				foliage.rotation.y = rng.randf_range(0.0, TAU)
+				root.add_child(foliage)
 	if rng.randf() < 0.32:
 		var x := rng.randf_range(2.0, CHUNK_SIZE - 2.0)
 		var z := rng.randf_range(2.0, CHUNK_SIZE - 2.0)
