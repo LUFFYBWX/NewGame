@@ -38,6 +38,9 @@ func update_around(target: Node3D) -> void:
 		loaded[key].queue_free()
 		loaded.erase(key)
 
+func height_at(x: float, z: float) -> float:
+	return _height(x, z)
+
 func _height(x: float, z: float) -> float:
 	var broad := noise.get_noise_2d(x, z) * 5.0
 	var detail := noise.get_noise_2d(x * 2.8 + 100.0, z * 2.8 - 70.0) * 0.9
