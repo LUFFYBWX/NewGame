@@ -150,6 +150,7 @@ func _chest(root: Node3D, at: Vector3, chunk_id: String) -> void:
 	chest.position = at
 	chest.set_meta("chest_id", id)
 	chest.set_meta("opened", bool(opened_chests.get(id, false)))
+	chest.add_to_group("world_chests")
 	root.add_child(chest)
 	var base := MeshInstance3D.new()
 	var box := BoxMesh.new()
@@ -192,6 +193,7 @@ func _mob(root: Node3D, at: Vector3, rng: RandomNumberGenerator) -> void:
 	mob.position = at
 	mob.set_meta("hp", 20)
 	mob.set_meta("mob_kind", "slime")
+	mob.add_to_group("hostile")
 	root.add_child(mob)
 	var body := MeshInstance3D.new()
 	var blob := SphereMesh.new()
