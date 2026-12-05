@@ -78,27 +78,31 @@ fn draw_world(player: Vec3, chest_open: bool, time: f32) {
     set_default_camera();
 }
 
-fn draw_mobile_controls() -> Vec2 {
+fn read_mobile_controls() -> Vec2 {
+    let screen = vec2(screen_width(), screen_height());
+    let center = vec2(82.0, screen.y - 88.0);
+    let radius = 58.0;
+    if let Some(touch) = touches().first() {
+        let delta = touch.position - center;
+        if delta.length() < radius * 1.8 && touch.position.y > screen.y - 190.0 {
+            return (delta / radius).clamp_length_max(1.0);
+        }
+    }
+    Vec2::ZERO
+}
+
+fn draw_mobile_controls(movement: Vec2) {
     let screen = vec2(screen_width(), screen_height());
     let center = vec2(82.0, screen.y - 88.0);
     let radius = 58.0;
     draw_circle(center.x, center.y, radius, Color::from_rgba(15, 20, 30, 100));
     draw_circle_lines(center.x, center.y, radius, 3.0, LIGHTGRAY);
-
-    let mut movement = Vec2::ZERO;
-    if let Some(touch) = touches().first() {
-        let p = touch.position;
-        let delta = p - center;
-        if delta.length() < radius * 1.8 && p.y > screen.y - 190.0 {
-            movement = (delta / radius).clamp_length_max(1.0);
-            draw_circle(center.x + movement.x * 28.0, center.y + movement.y * 28.0, 23.0, Color::from_rgba(220, 225, 235, 190));
-        } else {
-            draw_circle(center.x, center.y, 23.0, Color::from_rgba(220, 225, 235, 150));
-        }
+    let knob = if movement.length() > 0.05 {
+        center + movement * 28.0
     } else {
-        draw_circle(center.x, center.y, 23.0, Color::from_rgba(220, 225, 235, 150));
-    }
-    movement
+        center
+    };
+    draw_circle(knob.x, knob.y, 23.0, Color::from_rgba(220, 225, 235, 175));
 }
 
 fn draw_hud(chest_open: bool, last_drop: Option<DropItem>, near_chest: bool) {
@@ -138,7 +142,8 @@ async fn main() {
         if is_key_down(KeyCode::D) || is_key_down(KeyCode::Right) { movement.x += 1.0; }
         if is_key_down(KeyCode::W) || is_key_down(KeyCode::Up) { movement.y -= 1.0; }
         if is_key_down(KeyCode::S) || is_key_down(KeyCode::Down) { movement.y += 1.0; }
-        movement += draw_mobile_controls();
+        let mobile_movement = read_mobile_controls();
+        movement += mobile_movement;
         if movement.length() > 1.0 { movement = movement.normalize(); }
 
         player.x += movement.x * PLAYER_SPEED * dt;
@@ -158,6 +163,7 @@ async fn main() {
         }
 
         draw_world(player, chest_open, elapsed);
+        draw_mobile_controls(mobile_movement);
         draw_hud(chest_open, last_drop, near_chest);
         next_frame().await;
     }
