@@ -55,18 +55,12 @@ func _make_chunk(coord: Vector2i) -> Node3D:
 			var grass := _block_color(wx, wz, Color("#4f963f"), Color("#72b84d"))
 			var dirt := Color("#805333")
 			var stone := Color("#777b80")
-			_face(st, Vector3(wx,top+0.5,wz), Vector3.RIGHT, Vector3.UP, grass)
-			_face(st, Vector3(wx,top+0.5,wz), Vector3.BACK, Vector3.UP, grass)
-			_face(st, Vector3(wx,top+0.5,wz), Vector3.LEFT, Vector3.UP, grass)
-			_face(st, Vector3(wx,top+0.5,wz), Vector3.FORWARD, Vector3.UP, grass)
+			_face(st, Vector3(wx,top+0.5,wz), Vector3.RIGHT, Vector3.BACK, grass)
 			for side in [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]:
 				var nh := int(height_at(wx + side.x, wz + side.y))
 				if nh < h:
 					var face_color := dirt if h > -2 else stone
-					var normal := Vector3(side.x,0,side.y)
-					var center := Vector3(wx, (float(h+nh)*0.5), wz)
-					var tangent := Vector3(-side.y,0,side.x)
-					_quad(st, center - tangent*0.5 + Vector3(0,0.5,0), center + tangent*0.5 + Vector3(0,0.5,0), center + tangent*0.5 + Vector3(0,-0.5,0), center - tangent*0.5 + Vector3(0,-0.5,0), face_color, normal)
+					_side_face(st, wx, wz, side, float(h)+0.5, float(nh)+0.5, face_color)
 	# Merge all block faces into one mesh and one collision surface per chunk.
 	var mesh := st.commit()
 	if mesh == null:
@@ -101,6 +95,15 @@ func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, colo
 		st.set_normal(normal)
 		st.set_color(color)
 		st.add_vertex(v)
+
+func _side_face(st: SurfaceTool, x: int, z: int, side: Vector2i, top_y: float, bottom_y: float, color: Color) -> void:
+	var tangent := Vector3(-side.y,0,side.x)
+	var edge := Vector3(x,0,z) + Vector3(side.x,0,side.y)*0.5
+	var a := edge - tangent*0.5 + Vector3(0,top_y,0)
+	var b := edge + tangent*0.5 + Vector3(0,top_y,0)
+	var c := edge + tangent*0.5 + Vector3(0,bottom_y,0)
+	var d := edge - tangent*0.5 + Vector3(0,bottom_y,0)
+	_quad(st,a,b,c,d,color,Vector3(side.x,0,side.y))
 
 func _block_color(x: int, z: int, a: Color, b: Color) -> Color:
 	var n := noise.get_noise_2d(float(x)*4.1+82.0,float(z)*4.1-19.0)
