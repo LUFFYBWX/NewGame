@@ -16,6 +16,7 @@ jobs:
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
       NDK_HOME: /usr/local/lib/android/sdk/ndk/27.2.12479018
       ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/27.2.12479018
+      CARGO_TARGET_AARCH64_LINUX_ANDROID_AR: /usr/local/lib/android/sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar
     steps:
       - name: Baixar codigo
         uses: actions/checkout@v4
@@ -31,6 +32,7 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
           test -d "$NDK_HOME"
+          test -x "$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
 
       - name: Configurar Rust
         run: |
