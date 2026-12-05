@@ -15,13 +15,27 @@ jobs:
       - name: Baixar codigo
         uses: actions/checkout@v4
 
-      - name: Compilar APK Android (ARM64)
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar Android SDK e NDK
         run: |
-          docker run --rm \
-            -v "${{ github.workspace }}:/root/src" \
-            -w /root/src \
-            notfl3/cargo-apk \
-            cargo quad-apk build --release
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+
+      - name: Configurar Rust
+        run: |
+          rustup update stable
+          rustup target add aarch64-linux-android
+          cargo install cargo-quad-apk --locked
+
+      - name: Compilar APK Android (ARM64)
+        run: cargo quad-apk build --release
 
       - name: Disponibilizar APK para download
         uses: actions/upload-artifact@v4
