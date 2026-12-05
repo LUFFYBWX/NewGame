@@ -108,7 +108,8 @@ func _add_tower(at: Vector3) -> void:
 	tower.material_override = _material(Color("#777d88"))
 	add_child(tower)
 	var roof := MeshInstance3D.new()
-	var roof_mesh := ConeMesh.new()
+	var roof_mesh := CylinderMesh.new()
+	roof_mesh.top_radius = 0.0
 	roof_mesh.bottom_radius = 2.0
 	roof_mesh.height = 2.0
 	roof.mesh = roof_mesh
