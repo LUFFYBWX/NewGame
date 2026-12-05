@@ -72,6 +72,12 @@ var open_button: Button
 var joystick: VirtualJoystick
 var hp_label: Label
 var world_time := 0.0
+var world_chunks: Node3D
+var chunk_update_timer := 0.0
+var nearest_chest: Node3D
+var attack_button: Button
+var hotbar_buttons: Array[Button] = []
+var selected_hotbar := 0
 var hp := 100
 var attack_power := 5
 
@@ -79,8 +85,10 @@ func _ready() -> void:
 	randomize()
 	_build_world()
 	_build_player()
-	_build_chest()
-	_build_slime()
+	world_chunks = preload("res://scripts/world_chunks.gd").new()
+	world_chunks.name = "WorldChunks"
+	add_child(world_chunks)
+	world_chunks.update_around(player)
 	_build_hud()
 	_refresh_inventory()
 	_update_hud()
@@ -91,25 +99,27 @@ func _physics_process(delta: float) -> void:
 		return
 	var keyboard := Input.get_vector("ui_left","ui_right","ui_up","ui_down")
 	var direction := (mobile_direction + keyboard).limit_length()
-	var forward := -player.global_transform.basis.z
-	var right := player.global_transform.basis.x
-	var movement := right * direction.x + forward * -direction.y
-	movement.y = 0
-	if movement.length() > 0.08:
+	var movement := Vector3(direction.x, 0.0, direction.y)
+	if movement.length() > 0.22:
 		movement = movement.normalized()
-		player.velocity.x = movement.x * 5.4
-		player.velocity.z = movement.z * 5.4
-		player.rotation.y = atan2(-movement.x,-movement.z)
+		player.velocity.x = movement.x * 4.2
+		player.velocity.z = movement.z * 4.2
+		var target_angle := atan2(-movement.x, -movement.z)
+		player.rotation.y = lerp_angle(player.rotation.y, target_angle, minf(8.0 * delta, 1.0))
 	else:
-		player.velocity.x = move_toward(player.velocity.x,0,20*delta)
-		player.velocity.z = move_toward(player.velocity.z,0,20*delta)
-	player.velocity.y -= 20.0 * delta
+		player.velocity.x = move_toward(player.velocity.x,0,18*delta)
+		player.velocity.z = move_toward(player.velocity.z,0,18*delta)
+	player.velocity.y -= 22.0 * delta
 	player.move_and_slide()
+	chunk_update_timer -= delta
+	if chunk_update_timer <= 0.0 and is_instance_valid(world_chunks):
+		world_chunks.update_around(player)
+		chunk_update_timer = 0.35
 	if is_instance_valid(slime):
 		var chase: Vector3 = player.global_position - slime.global_position
 		chase.y = 0
 		if chase.length() > 1.7 and chase.length() < 18:
-			slime.global_position += chase.normalized() * delta * 1.35
+			slime.global_position += chase.normalized() * delta * 1.1
 		slime.position.y = 0.62 + sin(world_time*3.2)*0.10
 	_update_chest_button()
 
@@ -394,6 +404,32 @@ func _build_hud() -> void:
 	open_button.pressed.connect(_open_chest)
 	root.add_child(open_button)
 
+	attack_button = Button.new()
+	attack_button.text = "ATACAR"
+	attack_button.position = Vector2(-150, -164)
+	attack_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	attack_button.size = Vector2(128, 58)
+	attack_button.add_theme_font_size_override("font_size", 18)
+	attack_button.pressed.connect(_attack)
+	root.add_child(attack_button)
+
+	var hotbar := HBoxContainer.new()
+	hotbar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	hotbar.position = Vector2(0, -92)
+	hotbar.size = Vector2(0, 54)
+	hotbar.alignment = BoxContainer.ALIGNMENT_CENTER
+	hotbar.add_theme_constant_override("separation", 6)
+	root.add_child(hotbar)
+	for i in range(5):
+		var slot := Button.new()
+		slot.custom_minimum_size = Vector2(54, 50)
+		slot.text = ["🗡", "🧪", "🛡", "🏹", "✦"][i]
+		slot.add_theme_font_size_override("font_size", 20)
+		slot.pressed.connect(func(): _select_hotbar(i))
+		hotbar.add_child(slot)
+		hotbar_buttons.append(slot)
+	_refresh_hotbar()
+
 	var hint:=Label.new()
 	hint.text="Explore • Derrote monstros • Encontre relíquias"
 	hint.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
@@ -459,19 +495,17 @@ func _use_selected_item() -> void:
 	_select_item(-1)
 
 func _open_chest() -> void:
-	if chest_opened:
-		status_label.text="Este baú já foi aberto."
+	if not is_instance_valid(nearest_chest):
+		status_label.text = "Nenhum baú por perto."
 		return
-	if player.global_position.distance_to(chest.global_position)>4.5:
-		status_label.text="Chegue mais perto do baú."
+	if bool(nearest_chest.get_meta("opened", false)):
+		status_label.text = "Este baú já foi aberto."
 		return
-	chest_opened=true
-	var drop:Dictionary=_roll_loot().duplicate()
+	world_chunks.mark_chest_open(nearest_chest)
+	var drop:Dictionary = _roll_loot().duplicate()
 	inventory.append(drop)
-	status_label.text="DROP %s  •  %s" % [drop["rarity"].to_upper(),drop["name"]]
-	status_label.add_theme_color_override("font_color",drop["color"])
-	var lid:=chest.get_child(1) as MeshInstance3D
-	lid.rotation.x=deg_to_rad(-48)
+	status_label.text = "DROP %s  •  %s" % [drop["rarity"].to_upper(), drop["name"]]
+	status_label.add_theme_color_override("font_color", drop["color"])
 	_refresh_inventory()
 
 func _roll_loot() -> Dictionary:
@@ -484,11 +518,49 @@ func _roll_loot() -> Dictionary:
 	return LOOT[0]
 
 func _update_chest_button() -> void:
-	if not is_instance_valid(open_button) or chest_opened:
+	if not is_instance_valid(open_button):
 		return
-	var near:=player.global_position.distance_to(chest.global_position)<=4.5
-	open_button.disabled=not near
-	open_button.text="Abrir baú" if near else "Baú distante"
+	nearest_chest = null
+	var best_distance := 4.5
+	for candidate in get_tree().get_nodes_in_group("world_chests"):
+		if not is_instance_valid(candidate):
+			continue
+		var distance := player.global_position.distance_to(candidate.global_position)
+		if distance < best_distance:
+			best_distance = distance
+			nearest_chest = candidate
+	open_button.disabled = not is_instance_valid(nearest_chest) or bool(nearest_chest.get_meta("opened", false))
+	open_button.text = "Abrir baú" if is_instance_valid(nearest_chest) else "Baú distante"
+
+func _select_hotbar(index: int) -> void:
+	selected_hotbar = index
+	_refresh_hotbar()
+
+func _refresh_hotbar() -> void:
+	for i in range(hotbar_buttons.size()):
+		var style := _panel_style(Color("#6e5738") if i == selected_hotbar else Color("#202a38"), Color("#f2d28b") if i == selected_hotbar else Color("#697487"))
+		hotbar_buttons[i].add_theme_stylebox_override("normal", style)
+
+func _attack() -> void:
+	var target: Node3D
+	var best := 3.4
+	for mob in get_tree().get_nodes_in_group("hostile"):
+		if not is_instance_valid(mob):
+			continue
+		var distance := player.global_position.distance_to(mob.global_position)
+		if distance < best:
+			best = distance
+			target = mob
+	if target == null:
+		status_label.text = "Nenhuma criatura ao alcance."
+		return
+	var remaining := int(target.get_meta("hp", 20)) - attack_power
+	target.set_meta("hp", remaining)
+	if remaining <= 0:
+		target.queue_free()
+		status_label.text = "Criatura derrotada! + experiência"
+	else:
+		status_label.text = "Acertou! Vida do monstro: %d" % remaining
 
 func _update_hud() -> void:
 	if hp_label==null:
