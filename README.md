@@ -1,32 +1,28 @@
-# NewGame — Isekai: Rebirth
+# Isekai: Rebirth
 
-Protótipo de um RPG de fantasia medieval em 3D, feito em **Rust** para priorizar desempenho e chegar a celulares Android.
+Protótipo de RPG isekai 3D para Android, desenvolvido em **Godot 4.4.1 + GDScript**.
 
-## Tecnologia
-- Rust
-- [Macroquad](https://macroquad.rs/): framework leve para jogos 2D/3D.
-- Renderização 3D simples, adequada para começar em aparelhos móveis.
+## Funcionalidades do protótipo
+- Mundo 3D com torre, árvores e iluminação.
+- Personagem em terceira pessoa.
+- Controles por teclado e direcional na tela.
+- Slime verde que persegue o jogador.
+- Baú interativo por proximidade.
+- Drops aleatórios com sete raridades.
+- Inventário básico.
 
-## Protótipo atual
-- Cena 3D com terreno, árvores, torre e iluminação.
-- Personagem controlável.
-- Controles por teclado e joystick virtual/touch.
-- Slime de treinamento.
-- Baú com sorteio ponderado de itens em sete raridades.
+## Raridades e chances
+| Raridade | Chance |
+|---|---:|
+| Comum | 60% |
+| Incomum | 25% |
+| Raro | 10% |
+| Épico | 3,5% |
+| Lendário | 1,2% |
+| Mítico | 0,25% |
+| Divino | 0,05% |
 
-## Executar no computador
-Instale Rust e execute:
-```sh
-cargo run --release
-```
+## Abrir o projeto
+Use Godot 4.4.1 Standard, abra `project.godot` e execute a cena principal.
 
-## Android
-O projeto está sendo preparado para build Android. O APK ainda não está incluído neste repositório. Consulte a documentação do Macroquad para configurar o SDK/NDK e gerar o pacote Android.
-
-## Próximas etapas
-1. Validar o protótipo no Android.
-2. Adicionar combate, vida e IA simples para monstros.
-3. Criar inventário e equipamentos.
-4. Expandir o mapa e as masmorras.
-
-Este é um protótipo em desenvolvimento, não uma versão final.
+O GitHub Actions valida o projeto e gera um APK Android ARM64 automaticamente após cada atualização.
