@@ -10,6 +10,7 @@ const TERRAIN_STEPS := 16
 
 var noise := FastNoiseLite.new()
 var detail_noise := FastNoiseLite.new()
+var ridge_noise := FastNoiseLite.new()
 var loaded: Dictionary = {}
 var opened_chests: Dictionary = {}
 var save_data := ConfigFile.new()
@@ -17,12 +18,16 @@ var save_data := ConfigFile.new()
 func _ready() -> void:
 	noise.seed = WORLD_SEED
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	noise.frequency = 0.018
-	noise.fractal_octaves = 4
-	noise.fractal_gain = 0.48
+	noise.frequency = 0.010
+	noise.fractal_octaves = 5
+	noise.fractal_gain = 0.52
 	detail_noise.seed = WORLD_SEED + 91
-	detail_noise.frequency = 0.075
-	detail_noise.fractal_octaves = 2
+	detail_noise.frequency = 0.055
+	detail_noise.fractal_octaves = 3
+	ridge_noise.seed = WORLD_SEED + 317
+	ridge_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	ridge_noise.frequency = 0.006
+	ridge_noise.fractal_octaves = 3
 	save_data.load(SAVE_PATH)
 	opened_chests = save_data.get_value("world", "opened_chests", {})
 
@@ -42,9 +47,11 @@ func update_around(target: Node3D) -> void:
 		loaded.erase(key)
 
 func height_at(x: float, z: float) -> float:
-	var broad := noise.get_noise_2d(x, z) * 3.2
-	var detail := detail_noise.get_noise_2d(x, z) * 0.42
-	return broad + detail
+	var broad := noise.get_noise_2d(x, z) * 6.2
+	var detail := detail_noise.get_noise_2d(x, z) * 0.72
+	var ridge := 1.0 - absf(ridge_noise.get_noise_2d(x, z))
+	var mountain := pow(maxf(0.0, ridge - 0.48), 2.0) * 10.0
+	return broad + detail + mountain
 
 func _make_chunk(coord: Vector2i) -> Node3D:
 	var root := Node3D.new()
@@ -100,11 +107,14 @@ func _add_triangle(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, tint: Co
 
 func _ground_color(x: int, z: int) -> Color:
 	var n := noise.get_noise_2d(float(x) * 0.7 + 31.0, float(z) * 0.7 - 17.0)
-	var low := Color("#344d35")
-	var high := Color("#68834a")
+	var elevation := height_at(float(x), float(z))
+	var low := Color("#385b3d")
+	var high := Color("#789052")
 	var color := low.lerp(high, clampf(n * 0.5 + 0.5, 0.0, 1.0))
+	if elevation > 5.0:
+		color = color.lerp(Color("#9a916f"), clampf((elevation - 5.0) / 9.0, 0.0, 0.48))
 	var fleck := detail_noise.get_noise_2d(x * 2.7, z * 2.7)
-	return color.lerp(Color("#817452"), 0.12 if fleck > 0.58 else 0.0)
+	return color.lerp(Color("#9a875e"), 0.16 if fleck > 0.58 else 0.0)
 
 func _add_chunk_props(root: Node3D, coord: Vector2i) -> void:
 	var rng := RandomNumberGenerator.new()
