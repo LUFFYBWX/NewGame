@@ -271,7 +271,7 @@ func _add_rock(at: Vector3) -> void:
 func _build_player() -> void:
 	player=CharacterBody3D.new()
 	player.name="Aventureiro"
-	player.position=Vector3(0,1.1,5)
+	player.position=Vector3(12,1.1,12)
 	var collider:=CollisionShape3D.new()
 	var cap:=CapsuleShape3D.new()
 	cap.radius=0.38
