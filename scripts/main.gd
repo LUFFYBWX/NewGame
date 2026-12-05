@@ -162,7 +162,6 @@ func _build_world() -> void:
 	var ground_mat := ShaderMaterial.new()
 	ground_mat.shader = shader
 	ground_mesh.material_override = ground_mat
-	ground_mesh.rotation_degrees.x = -90
 	ground_mesh.position.y = -0.04
 	ground.add_child(ground_mesh)
 	var collision := CollisionShape3D.new()
