@@ -71,11 +71,10 @@ func _build_terrain(root: Node3D, coord: Vector2i) -> void:
 			var tint := _ground_color(wx, wz)
 			_add_triangle(st, p00, p01, p10, tint)
 			_add_triangle(st, p10, p01, p11, tint)
+	st.generate_normals()
 	var mesh := st.commit()
 	if mesh == null:
 		return
-	st.generate_normals()
-	mesh = st.commit()
 	var material := StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo = true
 	material.roughness = 0.96
