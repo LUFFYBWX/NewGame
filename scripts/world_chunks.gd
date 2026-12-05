@@ -1,14 +1,15 @@
 extends Node3D
-## Deterministic block-world chunks with solid voxel terrain and persistent chest state.
+## Smooth, deterministic terrain chunks with batched vegetation and persistent loot.
 signal chest_nearby(chest: Node3D)
 
 const CHUNK_SIZE := 16
 const VIEW_RADIUS := 2
 const WORLD_SEED := 731942
 const SAVE_PATH := "user://isekai_world.cfg"
-const BLOCK := 1.0
+const TERRAIN_STEPS := 16
 
 var noise := FastNoiseLite.new()
+var detail_noise := FastNoiseLite.new()
 var loaded: Dictionary = {}
 var opened_chests: Dictionary = {}
 var save_data := ConfigFile.new()
@@ -16,9 +17,12 @@ var save_data := ConfigFile.new()
 func _ready() -> void:
 	noise.seed = WORLD_SEED
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	noise.frequency = 0.025
-	noise.fractal_octaves = 3
+	noise.frequency = 0.018
+	noise.fractal_octaves = 4
 	noise.fractal_gain = 0.48
+	detail_noise.seed = WORLD_SEED + 91
+	detail_noise.frequency = 0.075
+	detail_noise.fractal_octaves = 2
 	save_data.load(SAVE_PATH)
 	opened_chests = save_data.get_value("world", "opened_chests", {})
 
@@ -38,38 +42,45 @@ func update_around(target: Node3D) -> void:
 		loaded.erase(key)
 
 func height_at(x: float, z: float) -> float:
-	return float(round(noise.get_noise_2d(x, z) * 3.0))
+	var broad := noise.get_noise_2d(x, z) * 3.2
+	var detail := detail_noise.get_noise_2d(x, z) * 0.42
+	return broad + detail
 
 func _make_chunk(coord: Vector2i) -> Node3D:
 	var root := Node3D.new()
-	root.name = "VoxelChunk_%d_%d" % [coord.x, coord.y]
+	root.name = "TerrainChunk_%d_%d" % [coord.x, coord.y]
+	root.position = Vector3(coord.x * CHUNK_SIZE, 0.0, coord.y * CHUNK_SIZE)
 	add_child(root)
+	_build_terrain(root, coord)
+	_add_chunk_props(root, coord)
+	return root
+
+func _build_terrain(root: Node3D, coord: Vector2i) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for z in range(CHUNK_SIZE):
-		for x in range(CHUNK_SIZE):
+	for z in range(TERRAIN_STEPS + 1):
+		for x in range(TERRAIN_STEPS + 1):
+			var p00 := Vector3(float(x), height_at(coord.x * CHUNK_SIZE + x, coord.y * CHUNK_SIZE + z), float(z))
+			if x == TERRAIN_STEPS or z == TERRAIN_STEPS:
+				continue
+			var p10 := Vector3(float(x + 1), height_at(coord.x * CHUNK_SIZE + x + 1, coord.y * CHUNK_SIZE + z), float(z))
+			var p01 := Vector3(float(x), height_at(coord.x * CHUNK_SIZE + x, coord.y * CHUNK_SIZE + z + 1), float(z + 1))
+			var p11 := Vector3(float(x + 1), height_at(coord.x * CHUNK_SIZE + x + 1, coord.y * CHUNK_SIZE + z + 1), float(z + 1))
 			var wx := coord.x * CHUNK_SIZE + x
 			var wz := coord.y * CHUNK_SIZE + z
-			var h := int(height_at(wx, wz))
-			var top := float(h)
-			var grass := _block_color(wx, wz, Color("#4f963f"), Color("#72b84d"))
-			var dirt := Color("#805333")
-			var stone := Color("#777b80")
-			_face(st, Vector3(wx,top+0.5,wz), Vector3.RIGHT, Vector3.BACK, grass)
-			for side in [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]:
-				var nh := int(height_at(wx + side.x, wz + side.y))
-				if nh < h:
-					var face_color := dirt if h > -2 else stone
-					_side_face(st, wx, wz, side, float(h)+0.5, float(nh)+0.5, face_color)
-	# Merge all block faces into one mesh and one collision surface per chunk.
+			var tint := _ground_color(wx, wz)
+			_add_triangle(st, p00, p01, p10, tint)
+			_add_triangle(st, p10, p01, p11, tint)
 	var mesh := st.commit()
 	if mesh == null:
-		return root
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.94
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mesh.surface_set_material(0, mat)
+		return
+	st.generate_normals()
+	mesh = st.commit()
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.roughness = 0.96
+	material.metallic = 0.0
+	mesh.surface_set_material(0, material)
 	var body := StaticBody3D.new()
 	body.name = "TerrainCollision"
 	var visual := MeshInstance3D.new()
@@ -79,59 +90,89 @@ func _make_chunk(coord: Vector2i) -> Node3D:
 	collision.shape = mesh.create_trimesh_shape()
 	body.add_child(collision)
 	root.add_child(body)
-	_add_chunk_props(root, coord)
-	return root
 
-func _face(st: SurfaceTool, center: Vector3, right: Vector3, up: Vector3, color: Color) -> void:
-	var a := center - right*0.5 - up*0.5
-	var b := center + right*0.5 - up*0.5
-	var c := center + right*0.5 + up*0.5
-	var d := center - right*0.5 + up*0.5
-	var normal := right.cross(up).normalized()
-	_quad(st,a,b,c,d,color,normal)
+func _add_triangle(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, tint: Color) -> void:
+	st.set_color(tint)
+	st.add_vertex(a)
+	st.set_color(tint)
+	st.add_vertex(b)
+	st.set_color(tint)
+	st.add_vertex(c)
 
-func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color, normal: Vector3) -> void:
-	for v in [a,b,c,a,c,d]:
-		st.set_normal(normal)
-		st.set_color(color)
-		st.add_vertex(v)
-
-func _side_face(st: SurfaceTool, x: int, z: int, side: Vector2i, top_y: float, bottom_y: float, color: Color) -> void:
-	var tangent := Vector3(-side.y,0,side.x)
-	var edge := Vector3(x,0,z) + Vector3(side.x,0,side.y)*0.5
-	var a := edge - tangent*0.5 + Vector3(0,top_y,0)
-	var b := edge + tangent*0.5 + Vector3(0,top_y,0)
-	var c := edge + tangent*0.5 + Vector3(0,bottom_y,0)
-	var d := edge - tangent*0.5 + Vector3(0,bottom_y,0)
-	_quad(st,a,b,c,d,color,Vector3(side.x,0,side.y))
-
-func _block_color(x: int, z: int, a: Color, b: Color) -> Color:
-	var n := noise.get_noise_2d(float(x)*4.1+82.0,float(z)*4.1-19.0)
-	return a.lerp(b, clampf(n*0.5+0.5,0.0,1.0))
+func _ground_color(x: int, z: int) -> Color:
+	var n := noise.get_noise_2d(float(x) * 0.7 + 31.0, float(z) * 0.7 - 17.0)
+	var low := Color("#344d35")
+	var high := Color("#68834a")
+	var color := low.lerp(high, clampf(n * 0.5 + 0.5, 0.0, 1.0))
+	var fleck := detail_noise.get_noise_2d(x * 2.7, z * 2.7)
+	return color.lerp(Color("#817452"), 0.12 if fleck > 0.58 else 0.0)
 
 func _add_chunk_props(root: Node3D, coord: Vector2i) -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(Vector3i(coord.x,0,coord.y) + Vector3i(WORLD_SEED,0,WORLD_SEED))
-	for i in range(7):
-		var x := coord.x * CHUNK_SIZE + rng.randi_range(1, CHUNK_SIZE-2)
-		var z := coord.y * CHUNK_SIZE + rng.randi_range(1, CHUNK_SIZE-2)
-		if Vector2(x,z).length() < 8.0:
+	rng.seed = hash(Vector3i(coord.x, 0, coord.y) + Vector3i(WORLD_SEED, 0, WORLD_SEED))
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = 0.19
+	trunk_mesh.bottom_radius = 0.31
+	trunk_mesh.height = 3.6
+	var canopy_mesh := SphereMesh.new()
+	canopy_mesh.radius = 1.0
+	canopy_mesh.height = 2.0
+	var rock_mesh := SphereMesh.new()
+	rock_mesh.radius = 0.7
+	rock_mesh.height = 1.0
+	var trunk_transforms: Array[Transform3D] = []
+	var canopy_transforms: Array[Transform3D] = []
+	var canopy_colors: Array[Color] = []
+	var rock_transforms: Array[Transform3D] = []
+	for i in range(10):
+		var x := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
+		var z := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
+		var world_x := coord.x * CHUNK_SIZE + x
+		var world_z := coord.y * CHUNK_SIZE + z
+		if Vector2(world_x, world_z).length() < 10.0:
 			continue
-		var at := Vector3(x, height_at(x,z)+0.5, z)
-		if rng.randf() < 0.68:
-			_tree(root,at,rng)
-		else:
-			_rock(root,at,rng)
-	if rng.randf() < 0.35:
-		var x := coord.x * CHUNK_SIZE + rng.randi_range(2,CHUNK_SIZE-3)
-		var z := coord.y * CHUNK_SIZE + rng.randi_range(2,CHUNK_SIZE-3)
-		var chest := _chest(root,Vector3(x,height_at(x,z)+0.5,z),"%d_%d" % [coord.x,coord.y])
-		if chest != null:
-			pass
-	if rng.randf() < 0.38:
-		var x := coord.x * CHUNK_SIZE + rng.randi_range(2,CHUNK_SIZE-3)
-		var z := coord.y * CHUNK_SIZE + rng.randi_range(2,CHUNK_SIZE-3)
-		_mob(root,Vector3(x,height_at(x,z)+0.5,z),rng)
+		var y := height_at(world_x, world_z)
+		var scale := rng.randf_range(0.82, 1.28)
+		var rotation := rng.randf_range(0.0, TAU)
+		trunk_transforms.append(Transform3D(Basis(Vector3.UP, rotation).scaled(Vector3(scale, scale, scale)), Vector3(x, y + 1.8 * scale, z)))
+		canopy_transforms.append(Transform3D(Basis(Vector3.UP, rotation).scaled(Vector3(1.35 * scale, 1.55 * scale, 1.35 * scale)), Vector3(x, y + 4.05 * scale, z)))
+		canopy_colors.append([Color("#315c3d"), Color("#3f7047"), Color("#557f4b")][rng.randi_range(0, 2)])
+		if rng.randf() < 0.42:
+			var rock_scale := rng.randf_range(0.55, 1.15)
+			rock_transforms.append(Transform3D(Basis(Vector3.UP, rotation).scaled(Vector3(rock_scale * 1.3, rock_scale, rock_scale)), Vector3(x + rng.randf_range(-1.5, 1.5), y + 0.28 * rock_scale, z + rng.randf_range(-1.5, 1.5))))
+	_add_multimesh(root, trunk_mesh, trunk_transforms, Color("#725039"), "TreeTrunks")
+	_add_multimesh(root, canopy_mesh, canopy_transforms, Color("#47734a"), "TreeCanopies", canopy_colors)
+	_add_multimesh(root, rock_mesh, rock_transforms, Color("#747d79"), "Rocks")
+	if rng.randf() < 0.32:
+		var x := rng.randf_range(2.0, CHUNK_SIZE - 2.0)
+		var z := rng.randf_range(2.0, CHUNK_SIZE - 2.0)
+		_chest(root, Vector3(x, height_at(coord.x * CHUNK_SIZE + x, coord.y * CHUNK_SIZE + z), z), "%d_%d" % [coord.x, coord.y])
+	if rng.randf() < 0.34:
+		var x := rng.randf_range(2.0, CHUNK_SIZE - 2.0)
+		var z := rng.randf_range(2.0, CHUNK_SIZE - 2.0)
+		_mob(root, Vector3(x, height_at(coord.x * CHUNK_SIZE + x, coord.y * CHUNK_SIZE + z), z), rng)
+
+func _add_multimesh(root: Node3D, mesh: Mesh, transforms: Array[Transform3D], base_color: Color, node_name: String, colors: Array[Color] = []) -> void:
+	if transforms.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = not colors.is_empty()
+	mm.mesh = mesh
+	mm.instance_count = transforms.size()
+	for i in range(transforms.size()):
+		mm.set_instance_transform(i, transforms[i])
+		if not colors.is_empty():
+			mm.set_instance_color(i, colors[i])
+	var instance := MultiMeshInstance3D.new()
+	instance.name = node_name
+	instance.multimesh = mm
+	var material := StandardMaterial3D.new()
+	material.albedo_color = base_color
+	material.vertex_color_use_as_albedo = not colors.is_empty()
+	material.roughness = 0.9
+	instance.material_override = material
+	root.add_child(instance)
 
 func _box(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
@@ -146,65 +187,42 @@ func _box(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> MeshInst
 	parent.add_child(node)
 	return node
 
-func _tree(root: Node3D, at: Vector3, rng: RandomNumberGenerator) -> void:
-	var tree := Node3D.new()
-	tree.position = at
-	root.add_child(tree)
-	var trunk_height := rng.randi_range(3,5)
-	for y in range(trunk_height):
-		_box(tree,Vector3(0,y+0.5,0),Vector3(0.72,1.0,0.72),Color("#765037"))
-	for layer in range(3):
-		var radius := 2-layer*0.35
-		for x in range(-2,3):
-			for z in range(-2,3):
-				if absf(x)+absf(z) <= 3 and rng.randf() > 0.12:
-					_box(tree,Vector3(x*0.72,trunk_height+layer*0.72,z*0.72),Vector3(0.78,0.78,0.78),[Color("#286b3b"),Color("#347f42"),Color("#4b984d")][layer])
-	_box(tree,Vector3(0,trunk_height+2.0,0),Vector3(0.72,0.72,0.72),Color("#3d8745"))
-
-func _rock(root: Node3D, at: Vector3, rng: RandomNumberGenerator) -> void:
-	var rock := Node3D.new()
-	rock.position = at
-	root.add_child(rock)
-	for i in range(rng.randi_range(2,4)):
-		_box(rock,Vector3(rng.randf_range(-0.35,0.35),rng.randf_range(0.1,0.45),rng.randf_range(-0.35,0.35)),Vector3(rng.randf_range(0.45,0.85),rng.randf_range(0.35,0.7),rng.randf_range(0.45,0.85)),Color("#747d82"))
-
 func _chest(root: Node3D, at: Vector3, chunk_id: String) -> Node3D:
 	var id := "chest_" + chunk_id
 	var chest := Node3D.new()
 	chest.name = id
 	chest.position = at
-	chest.set_meta("chest_id",id)
-	chest.set_meta("opened",bool(opened_chests.get(id,false)))
+	chest.set_meta("chest_id", id)
+	chest.set_meta("opened", bool(opened_chests.get(id, false)))
 	chest.add_to_group("world_chests")
 	root.add_child(chest)
-	_box(chest,Vector3(0,0.3,0),Vector3(0.9,0.6,0.72),Color("#80502d"))
-	_box(chest,Vector3(0,0.66,0),Vector3(0.96,0.18,0.78),Color("#bd853e"))
-	_box(chest,Vector3(0,0.42,-0.39),Vector3(0.16,0.42,0.06),Color("#f0cf76"))
+	_box(chest, Vector3(0, 0.3, 0), Vector3(0.9, 0.6, 0.72), Color("#80502d"))
+	_box(chest, Vector3(0, 0.66, 0), Vector3(0.96, 0.18, 0.78), Color("#bd853e"))
+	_box(chest, Vector3(0, 0.42, -0.39), Vector3(0.16, 0.42, 0.06), Color("#f0cf76"))
 	if bool(chest.get_meta("opened")):
 		chest.get_child(1).rotation.x = deg_to_rad(-65.0)
 	return chest
 
 func mark_chest_open(chest: Node3D) -> void:
-	var id: String = chest.get_meta("chest_id","")
+	var id: String = chest.get_meta("chest_id", "")
 	if id.is_empty():
 		return
 	opened_chests[id] = true
-	save_data.set_value("world","opened_chests",opened_chests)
+	save_data.set_value("world", "opened_chests", opened_chests)
 	save_data.save(SAVE_PATH)
-	chest.set_meta("opened",true)
+	chest.set_meta("opened", true)
 	if chest.get_child_count() > 1:
 		chest.get_child(1).rotation.x = deg_to_rad(-65.0)
 
 func _mob(root: Node3D, at: Vector3, rng: RandomNumberGenerator) -> void:
 	var mob := Node3D.new()
 	mob.name = "Criatura"
-	mob.position = at + Vector3(0,0.42,0)
-	mob.set_meta("hp",24)
+	mob.position = at + Vector3(0, 0.42, 0)
+	mob.set_meta("hp", 24)
 	mob.add_to_group("hostile")
 	root.add_child(mob)
-	_box(mob,Vector3(0,0.1,0),Vector3(0.82,0.78,0.82),[Color("#72d6a0"),Color("#83c9f1"),Color("#c49bea")][rng.randi_range(0,2)])
-	for x in [-0.17,0.17]:
-		var eye := _box(mob,Vector3(x,0.18,-0.42),Vector3(0.09,0.12,0.04),Color("#172b32"))
+	_box(mob, Vector3(0, 0.1, 0), Vector3(0.82, 0.78, 0.82), [Color("#72d6a0"), Color("#83c9f1"), Color("#c49bea")][rng.randi_range(0, 2)])
+	for x in [-0.17, 0.17]:
+		var eye := _box(mob, Vector3(x, 0.18, -0.42), Vector3(0.09, 0.12, 0.04), Color("#172b32"))
 		eye.material_override = StandardMaterial3D.new()
 		eye.material_override.albedo_color = Color("#172b32")
-
