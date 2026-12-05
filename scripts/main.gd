@@ -99,7 +99,7 @@ func _ready() -> void:
 	_refresh_inventory()
 	_update_hud()
 
-func _input(event: InputEvent) -> void:
+func _unhandled_input(event: InputEvent) -> void:
 	if inventory_panel != null and inventory_panel.visible:
 		return
 	if event is InputEventScreenTouch:
@@ -335,6 +335,7 @@ func _build_hud() -> void:
 	add_child(layer)
 	var root:=Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(root)
 	
 	var top:=PanelContainer.new()
