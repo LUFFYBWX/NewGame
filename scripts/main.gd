@@ -120,7 +120,7 @@ func _physics_process(delta: float) -> void:
 	player.floor_snap_length = 0.45
 	player.safe_margin = 0.08
 	player.move_and_slide()
-	if player.global_position.y < -12.0:
+	if player.global_position.y < -30.0:
 		player.global_position = Vector3(player.global_position.x, 3.0, player.global_position.z)
 		player.velocity = Vector3.ZERO
 	chunk_update_timer -= delta
@@ -236,9 +236,9 @@ func _build_world() -> void:
 	ground.add_child(ground_mesh)
 	var collision := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(0.1,0.3,0.1)
+	shape.size = Vector3(2000.0,0.5,2000.0)
 	collision.shape = shape
-	collision.position.y = -0.18
+	collision.position.y = -12.0
 	ground.add_child(collision)
 	add_child(ground)
 
