@@ -2,11 +2,11 @@ extends Node3D
 ## Smooth, deterministic terrain chunks with batched vegetation and persistent loot.
 signal chest_nearby(chest: Node3D)
 
-const CHUNK_SIZE := 16
-const VIEW_RADIUS := 2
+const CHUNK_SIZE := 24
+const VIEW_RADIUS := 1
 const WORLD_SEED := 731942
 const SAVE_PATH := "user://isekai_world.cfg"
-const TERRAIN_STEPS := 16
+const TERRAIN_STEPS := 12
 
 var noise := FastNoiseLite.new()
 var detail_noise := FastNoiseLite.new()
@@ -137,7 +137,7 @@ func _add_chunk_props(root: Node3D, coord: Vector2i) -> void:
 	]
 	var bush_scene := load("res://assets/nature/Bush_Common.gltf") as PackedScene
 	var fern_scene := load("res://assets/nature/Fern_1.gltf") as PackedScene
-	for i in range(7):
+	for i in range(4):
 		var x := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
 		var z := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
 		var world_x := coord.x * CHUNK_SIZE + x
@@ -148,12 +148,12 @@ func _add_chunk_props(root: Node3D, coord: Vector2i) -> void:
 		if tree_scene != null:
 			var tree := tree_scene.instantiate() as Node3D
 			tree.position = Vector3(x, height_at(world_x, world_z), z)
-			var tree_scale := rng.randf_range(0.78, 1.08)
+			var tree_scale := rng.randf_range(1.18, 1.42)
 			tree.scale = Vector3.ONE * tree_scale
 			tree.rotation.y = rng.randf_range(0.0, TAU)
 			tree.name = "QuaterniusTree"
 			root.add_child(tree)
-		if rng.randf() < 0.52:
+		if rng.randf() < 0.36:
 			var rock_scene := load(rock_paths[rng.randi_range(0, rock_paths.size() - 1)]) as PackedScene
 			if rock_scene != null:
 				var rock := rock_scene.instantiate() as Node3D
@@ -161,7 +161,7 @@ func _add_chunk_props(root: Node3D, coord: Vector2i) -> void:
 				rock.scale = Vector3.ONE * rng.randf_range(0.45, 0.82)
 				rock.rotation.y = rng.randf_range(0.0, TAU)
 				root.add_child(rock)
-		if rng.randf() < 0.48:
+		if rng.randf() < 0.34:
 			var foliage_scene: PackedScene = bush_scene if rng.randf() < 0.58 else fern_scene
 			if foliage_scene != null:
 				var foliage := foliage_scene.instantiate() as Node3D
@@ -169,6 +169,26 @@ func _add_chunk_props(root: Node3D, coord: Vector2i) -> void:
 				foliage.scale = Vector3.ONE * rng.randf_range(0.55, 0.9)
 				foliage.rotation.y = rng.randf_range(0.0, TAU)
 				root.add_child(foliage)
+
+	# Small grass clumps add ground detail without filling the camera view.
+	var grass_paths := [
+		"res://assets/nature/Grass_Common_Short.gltf",
+		"res://assets/nature/Grass_Wispy_Short.gltf"
+	]
+	for i in range(5):
+		var gx := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
+		var gz := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
+		var gwx := coord.x * CHUNK_SIZE + gx
+		var gwz := coord.y * CHUNK_SIZE + gz
+		if Vector2(gwx, gwz).length() < 8.0:
+			continue
+		var grass_scene := load(grass_paths[rng.randi_range(0, grass_paths.size() - 1)]) as PackedScene
+		if grass_scene != null:
+			var grass := grass_scene.instantiate() as Node3D
+			grass.position = Vector3(gx, height_at(gwx, gwz), gz)
+			grass.scale = Vector3.ONE * rng.randf_range(0.72, 1.0)
+			grass.rotation.y = rng.randf_range(0.0, TAU)
+			root.add_child(grass)
 	if rng.randf() < 0.32:
 		var x := rng.randf_range(2.0, CHUNK_SIZE - 2.0)
 		var z := rng.randf_range(2.0, CHUNK_SIZE - 2.0)
