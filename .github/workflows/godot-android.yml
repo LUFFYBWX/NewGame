@@ -84,6 +84,34 @@ jobs:
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
 
+      - name: Baixar e integrar natureza Quaternius (CC0)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p assets/nature
+          ARCHIVE="$RUNNER_TEMP/quaternius-nature.zip"
+          curl -fL --retry 3 "https://opengameart.org/sites/default/files/stylized_nature_megakitstandard.zip" -o "$ARCHIVE"
+          echo "298f6732b872e4cf7b30e6e7abf9641c7f6dc6b326df37ac089533ed7e3d58c9  $ARCHIVE" | sha256sum -c -
+          python3 - <<'PY'
+          import zipfile, pathlib
+          archive = pathlib.Path("$RUNNER_TEMP/quaternius-nature.zip")
+          target = pathlib.Path("assets/nature")
+          allowed = {".gltf", ".bin", ".png", ".jpg", ".jpeg", ".txt"}
+          with zipfile.ZipFile(archive) as z:
+              for info in z.infolist():
+                  p = pathlib.PurePosixPath(info.filename)
+                  if p.is_absolute() or ".." in p.parts or len(p.parts) < 2 or (p.parts[0] != "glTF" and p.name.lower() != "license_standard.txt"):
+                      continue
+                  if p.suffix.lower() not in allowed:
+                      continue
+                  (target / p.name).write_bytes(z.read(info))
+          required = ["CommonTree_1.gltf", "CommonTree_1.bin", "Pine_1.gltf", "Rock_Medium_1.gltf"]
+          missing = [name for name in required if not (target / name).is_file()]
+          if missing:
+              raise SystemExit(f"Assets incompletos: {missing}")
+          print(f"Assets Quaternius instalados: {len(list(target.iterdir()))} arquivos")
+          PY
+
       - name: Validar projeto Godot
         shell: bash
         run: |
