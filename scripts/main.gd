@@ -115,7 +115,9 @@ func _ready() -> void:
 	world_chunks.name = "WorldChunks"
 	add_child(world_chunks)
 	world_chunks.update_around(player)
-	player.global_position.y = world_chunks.height_at(player.global_position.x, player.global_position.z) + 0.08
+	# Aguarda a física registrar as colisões dos chunks antes de posicionar o personagem.
+	await get_tree().physics_frame
+	_place_player_on_ground()
 	_build_hud()
 	_refresh_inventory()
 	_update_hud()
@@ -177,8 +179,8 @@ func _physics_process(delta: float) -> void:
 			character_animation_player.play(desired_clip, 0.18)
 
 	player.velocity.y -= 22.0 * delta
-	player.floor_snap_length = 0.45
-	player.safe_margin = 0.08
+	player.floor_snap_length = 0.8
+	player.safe_margin = 0.015
 	player.move_and_slide()
 	_animate_character_skeleton(moving)
 	if player.global_position.y < -30.0:
@@ -305,7 +307,10 @@ func _add_rock(at: Vector3) -> void:
 func _build_player() -> void:
 	player = CharacterBody3D.new()
 	player.name = "Aventureiro"
-	player.position = Vector3(12, 0.08, 12)
+	player.position = Vector3(12, 12.0, 12)
+	player.motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
+	player.up_direction = Vector3.UP
+	player.floor_max_angle = deg_to_rad(52.0)
 	var collider := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.34
@@ -335,6 +340,20 @@ func _build_player() -> void:
 	camera_target_pitch = camera_pitch
 	camera_pivot.add_child(camera)
 	add_child(player)
+
+func _place_player_on_ground() -> void:
+	if not is_instance_valid(player) or not is_instance_valid(world_chunks):
+		return
+	var origin := Vector3(player.global_position.x, world_chunks.height_at(player.global_position.x, player.global_position.z) + 18.0, player.global_position.z)
+	var query := PhysicsRayQueryParameters3D.create(origin, origin - Vector3.UP * 40.0)
+	query.collision_mask = 1
+	query.exclude = [player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		player.global_position = hit.position + Vector3.UP * 0.055
+	else:
+		player.global_position.y = world_chunks.height_at(player.global_position.x, player.global_position.z) + 1.0
+	player.velocity = Vector3.ZERO
 
 func _find_animation_player(node: Node) -> AnimationPlayer:
 	if node is AnimationPlayer:
@@ -391,12 +410,17 @@ func _capsule_part(parent: Node3D, pos: Vector3, radius: float, height: float, c
 	var mesh := CapsuleMesh.new()
 	mesh.radius = radius
 	mesh.height = height
+	mesh.radial_segments = 24
+	mesh.rings = 12
 	node.mesh = mesh
 	node.position = pos
 	node.material_override = _mat(color)
 	parent.add_child(node)
 
 func _part(parent: Node3D, mesh: Mesh, pos: Vector3, size: Vector3, color: Color) -> void:
+	if mesh is SphereMesh:
+		(mesh as SphereMesh).radial_segments = 24
+		(mesh as SphereMesh).rings = 16
 	var node:=MeshInstance3D.new()
 	node.mesh=mesh
 	node.position=pos
