@@ -92,6 +92,10 @@ var right_leg_pivot: Node3D
 var left_arm_pivot: Node3D
 var right_arm_pivot: Node3D
 var walk_cycle := 0.0
+var character_animation_player: AnimationPlayer
+var character_skeleton: Skeleton3D
+var character_idle_clip := ""
+var character_walk_clip := ""
 var camera_sensitivity := 0.0042
 var camera_smoothing := 16.0
 
@@ -159,12 +163,12 @@ func _physics_process(delta: float) -> void:
 		player.velocity.x = move_toward(player.velocity.x,0,18*delta)
 		player.velocity.z = move_toward(player.velocity.z,0,18*delta)
 		walk_cycle = move_toward(walk_cycle, 0.0, delta * 5.0)
-	if is_instance_valid(left_leg_pivot):
-		var swing := sin(walk_cycle) * (0.62 if moving else 0.0)
-		left_leg_pivot.rotation.x = swing
-		right_leg_pivot.rotation.x = -swing
-		left_arm_pivot.rotation.x = -swing * 0.72
-		right_arm_pivot.rotation.x = swing * 0.72
+	if character_animation_player != null:
+		var desired_clip := character_walk_clip if moving else character_idle_clip
+		if not desired_clip.is_empty() and character_animation_player.current_animation != desired_clip:
+			character_animation_player.play(desired_clip, 0.18)
+	if is_instance_valid(character_skeleton) and character_animation_player == null:
+		_animate_character_skeleton(moving)
 	player.velocity.y -= 22.0 * delta
 	player.floor_snap_length = 0.45
 	player.safe_margin = 0.08
@@ -302,21 +306,33 @@ func _build_player() -> void:
 	collider.position.y = 0.86
 	player.add_child(collider)
 
-	# Silhueta humanoide arredondada, sem o aspecto de boneco feito de caixas.
+	# Modelo humanoide Quaternius CC0, com fallback visual caso o recurso falhe.
 	var visual := Node3D.new()
 	visual.name = "CharacterVisual"
 	player.add_child(visual)
-	_capsule_part(visual, Vector3(0, 1.02, 0), 0.34, 0.72, Color("#315b83"))
-	_part(visual, SphereMesh.new(), Vector3(0, 1.67, 0), Vector3(0.43, 0.46, 0.40), Color("#d9a77e"))
-	_part(visual, SphereMesh.new(), Vector3(0, 1.88, 0.015), Vector3(0.47, 0.22, 0.43), Color("#49372d"))
-	_part(visual, SphereMesh.new(), Vector3(0, 1.68, -0.19), Vector3(0.29, 0.075, 0.035), Color("#f2eee0"))
-
-	left_arm_pivot = _make_limb(visual, Vector3(-0.39, 1.27, 0), 0.13, 0.62, Color("#d9a77e"))
-	right_arm_pivot = _make_limb(visual, Vector3(0.39, 1.27, 0), 0.13, 0.62, Color("#d9a77e"))
-	left_leg_pivot = _make_limb(visual, Vector3(-0.17, 0.68, 0), 0.16, 0.72, Color("#344052"))
-	right_leg_pivot = _make_limb(visual, Vector3(0.17, 0.68, 0), 0.16, 0.72, Color("#344052"))
-	_capsule_part(visual, Vector3(-0.17, 0.12, -0.07), 0.17, 0.22, Color("#4b3028"))
-	_capsule_part(visual, Vector3(0.17, 0.12, -0.07), 0.17, 0.22, Color("#4b3028"))
+	var character_scene := load("res://assets/character/night-striker.glb") as PackedScene
+	if character_scene != null:
+		var character_instance := character_scene.instantiate() as Node3D
+		character_instance.name = "QuaterniusHero"
+		character_instance.scale = Vector3.ONE * 1.0
+		visual.add_child(character_instance)
+		character_animation_player = _find_animation_player(character_instance)
+		character_skeleton = _find_skeleton(character_instance)
+		if character_animation_player != null:
+			for clip in character_animation_player.get_animation_list():
+				var clip_lower := clip.to_lower()
+				if character_idle_clip.is_empty() and ("idle" in clip_lower):
+					character_idle_clip = clip
+				if character_walk_clip.is_empty() and ("walk" in clip_lower or "jog" in clip_lower):
+					character_walk_clip = clip
+			if not character_idle_clip.is_empty():
+				character_animation_player.play(character_idle_clip)
+	else:
+		push_warning("Modelo Quaternius não encontrado; usando personagem de segurança.")
+		_capsule_part(visual, Vector3(0, 1.02, 0), 0.34, 0.72, Color("#315b83"))
+		_part(visual, SphereMesh.new(), Vector3(0, 1.67, 0), Vector3(0.43, 0.46, 0.40), Color("#d9a77e"))
+		_make_limb(visual, Vector3(-0.17, 0.68, 0), 0.16, 0.72, Color("#344052"))
+		_make_limb(visual, Vector3(0.17, 0.68, 0), 0.16, 0.72, Color("#344052"))
 
 	camera_pivot = Node3D.new()
 	camera_pivot.name = "CameraPivot"
@@ -332,6 +348,39 @@ func _build_player() -> void:
 	camera_target_pitch = camera_pitch
 	camera_pivot.add_child(camera)
 	add_child(player)
+
+func _find_animation_player(node: Node) -> AnimationPlayer:
+	if node is AnimationPlayer:
+		return node
+	for child in node.get_children():
+		var found := _find_animation_player(child)
+		if found != null:
+			return found
+	return null
+
+func _find_skeleton(node: Node) -> Skeleton3D:
+	if node is Skeleton3D:
+		return node
+	for child in node.get_children():
+		var found := _find_skeleton(child)
+		if found != null:
+			return found
+	return null
+
+func _animate_character_skeleton(moving: bool) -> void:
+	if character_skeleton == null:
+		return
+	var swing := sin(walk_cycle) * (0.48 if moving else 0.0)
+	var pairs := [
+		["LeftUpLeg", swing], ["RightUpLeg", -swing],
+		["LeftArm", -swing * 0.65], ["RightArm", swing * 0.65],
+		["thigh_l", swing], ["thigh_r", -swing],
+		["upperarm_l", -swing * 0.65], ["upperarm_r", swing * 0.65]
+	]
+	for pair in pairs:
+		var bone_index := character_skeleton.find_bone(pair[0])
+		if bone_index >= 0:
+			character_skeleton.set_bone_pose_rotation(bone_index, Quaternion(Vector3.RIGHT, float(pair[1])))
 
 func _make_limb(parent: Node3D, pivot_position: Vector3, radius: float, length: float, color: Color) -> Node3D:
 	var pivot := Node3D.new()
