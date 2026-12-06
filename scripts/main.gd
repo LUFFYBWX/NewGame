@@ -50,6 +50,7 @@ var camera_target_yaw := 0.0
 var camera_pointer := -1
 var move_pointer := -1
 var camera_last_pos := Vector2.ZERO
+var move_origin := Vector2.ZERO
 var camera_dragging := false
 var chest: Node3D
 var slime: Node3D
@@ -108,8 +109,9 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
 		if touch.pressed:
-			if move_pointer == -1 and is_instance_valid(joystick) and joystick.get_global_rect().grow(28.0).has_point(touch.position):
+			if move_pointer == -1 and is_instance_valid(joystick) and touch.position.x < get_viewport().get_visible_rect().size.x * 0.48 and touch.position.y > get_viewport().get_visible_rect().size.y * 0.48:
 				move_pointer = touch.index
+				move_origin = touch.position
 				_update_mobile_stick(touch.position)
 			elif camera_pointer == -1 and _camera_touch_allowed(touch.position):
 				camera_pointer = touch.index
@@ -143,14 +145,12 @@ func _input(event: InputEvent) -> void:
 func _update_mobile_stick(viewport_position: Vector2) -> void:
 	if not is_instance_valid(joystick):
 		return
-	var local_position := joystick.get_global_transform_with_canvas().affine_inverse() * viewport_position
-	var radius := minf(joystick.size.x, joystick.size.y) * 0.40
-	var offset := (local_position - joystick.size * 0.5) / maxf(radius, 1.0)
-	var strength := offset.length()
-	if strength < 0.12:
+	# Usa o deslocamento do dedo desde o toque inicial, em coordenadas da tela.
+	# Isso evita divergência entre CanvasLayer, escala da tela e retângulo do controle.
+	var offset := (viewport_position - move_origin) / 78.0
+	mobile_direction = offset.limit_length(1.0)
+	if mobile_direction.length() < 0.10:
 		mobile_direction = Vector2.ZERO
-	else:
-		mobile_direction = offset.normalized() * clampf((strength - 0.12) / 0.88, 0.0, 1.0)
 	joystick.axis = mobile_direction
 	joystick.queue_redraw()
 
