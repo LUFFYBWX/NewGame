@@ -314,6 +314,10 @@ func _build_player() -> void:
 	collider.position.y = 0.86
 	player.add_child(collider)
 
+	var visual := Node3D.new()
+	visual.name = "CharacterVisual"
+	player.add_child(visual)
+
 	# Personagem procedural articulado: evita depender de um GLB em pose T ou sem clips.
 	_build_procedural_hero(visual)
 
