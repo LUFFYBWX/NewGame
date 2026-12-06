@@ -32,7 +32,7 @@ class VirtualJoystick extends Control:
 			if event.pressed and pointer == -1:
 				pointer = event.index
 				active = true
-				_update_axis(event.position)
+				_update_axis(make_input_local(event).position)
 			elif not event.pressed and event.index == pointer:
 				pointer = -1
 				active = false
@@ -40,17 +40,17 @@ class VirtualJoystick extends Control:
 				direction_changed.emit(axis)
 				queue_redraw()
 		elif event is InputEventScreenDrag and event.index == pointer:
-			_update_axis(event.position)
+			_update_axis(make_input_local(event).position)
 		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 			active = event.pressed
 			if active:
-				_update_axis(event.position)
+				_update_axis(make_input_local(event).position)
 			else:
 				axis = Vector2.ZERO
 				direction_changed.emit(axis)
 				queue_redraw()
 		elif event is InputEventMouseMotion and active:
-			_update_axis(event.position)
+			_update_axis(make_input_local(event).position)
 	func _update_axis(point: Vector2) -> void:
 		base_radius = minf(size.x, size.y) * 0.40
 		var offset := point - size * 0.5
@@ -323,8 +323,29 @@ func _build_player() -> void:
 	visual.name = "CharacterVisual"
 	player.add_child(visual)
 
-	# Personagem procedural articulado: evita depender de um GLB em pose T ou sem clips.
-	_build_procedural_hero(visual)
+	# Usa o humanoide real baixado no workflow. O boneco procedural fica apenas como fallback.
+	var character_scene := load("res://assets/character/night-striker.glb") as PackedScene
+	if character_scene != null:
+		var character_instance := character_scene.instantiate() as Node3D
+		if character_instance != null:
+			character_instance.name = "HumanoidModel"
+			visual.add_child(character_instance)
+			character_animation_player = _find_animation_player(character_instance)
+			character_skeleton = _find_skeleton(character_instance)
+			if character_animation_player != null:
+				var animation_names := character_animation_player.get_animation_list()
+				for animation_name in animation_names:
+					var normalized := String(animation_name).to_lower()
+					if character_idle_clip.is_empty() and (normalized.contains("idle") or normalized.contains("stand")):
+						character_idle_clip = animation_name
+					if character_walk_clip.is_empty() and (normalized.contains("walk") or normalized.contains("run")):
+						character_walk_clip = animation_name
+				if not character_idle_clip.is_empty():
+					character_animation_player.play(character_idle_clip)
+		else:
+			_build_procedural_hero(visual)
+	else:
+		_build_procedural_hero(visual)
 
 	camera_pivot = Node3D.new()
 	camera_pivot.name = "CameraPivot"
