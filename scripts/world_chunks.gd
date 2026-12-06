@@ -6,7 +6,7 @@ const CHUNK_SIZE := 24
 const VIEW_RADIUS := 1
 const WORLD_SEED := 731942
 const SAVE_PATH := "user://isekai_world.cfg"
-const TERRAIN_STEPS := 20
+const TERRAIN_STEPS := 12
 
 var noise := FastNoiseLite.new()
 var detail_noise := FastNoiseLite.new()
@@ -80,7 +80,7 @@ func _build_terrain(root: Node3D, coord: Vector2i) -> void:
 			var p10 := Vector3(lx1, height_at(float(coord.x * CHUNK_SIZE) + lx1, wz), lz)
 			var p01 := Vector3(lx, height_at(wx, float(coord.y * CHUNK_SIZE) + lz1), lz1)
 			var p11 := Vector3(lx1, height_at(float(coord.x * CHUNK_SIZE) + lx1, float(coord.y * CHUNK_SIZE) + lz1), lz1)
-			var tint := _ground_color(roundi(wx), roundi(wz))
+			var tint := Color.WHITE
 			_add_triangle(st, p00, p01, p10, tint)
 			_add_triangle(st, p10, p01, p11, tint)
 	st.generate_normals()
@@ -94,7 +94,7 @@ func _build_terrain(root: Node3D, coord: Vector2i) -> void:
 	material.roughness_texture = load("res://assets/terrain/grass-roughness.jpg") as Texture2D
 	material.roughness = 0.94
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	material.uv1_scale = Vector3(7.0, 7.0, 1.0)
+	material.uv1_scale = Vector3.ONE
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mesh.surface_set_material(0, material)
 	var body := StaticBody3D.new()
@@ -150,7 +150,7 @@ func _add_chunk_props(root: Node3D, coord: Vector2i) -> void:
 	]
 	var bush_scene := load("res://assets/nature/Bush_Common.gltf") as PackedScene
 	var fern_scene := load("res://assets/nature/Fern_1.gltf") as PackedScene
-	for i in range(4):
+	for i in range(2):
 		var x := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
 		var z := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
 		var world_x := coord.x * CHUNK_SIZE + x
@@ -188,7 +188,7 @@ func _add_chunk_props(root: Node3D, coord: Vector2i) -> void:
 		"res://assets/nature/Grass_Common_Short.gltf",
 		"res://assets/nature/Grass_Wispy_Short.gltf"
 	]
-	for i in range(42):
+	for i in range(8):
 		var gx := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
 		var gz := rng.randf_range(1.0, CHUNK_SIZE - 1.0)
 		var gwx := coord.x * CHUNK_SIZE + gx
