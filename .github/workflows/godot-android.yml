@@ -122,6 +122,7 @@ jobs:
           curl -fL --retry 3 "https://raw.githubusercontent.com/Seyamalam/blood-league-kickoff/main/public/assets/vendor/ambientcg/grass007/color.jpg" -o assets/terrain/grass-color.jpg
           curl -fL --retry 3 "https://raw.githubusercontent.com/Seyamalam/blood-league-kickoff/main/public/assets/vendor/ambientcg/grass007/normal-gl.jpg" -o assets/terrain/grass-normal.jpg
           curl -fL --retry 3 "https://raw.githubusercontent.com/Seyamalam/blood-league-kickoff/main/public/assets/vendor/ambientcg/grass007/roughness.jpg" -o assets/terrain/grass-roughness.jpg
+          curl -fL --retry 3 "https://raw.githubusercontent.com/Seyamalam/blood-league-kickoff/main/public/assets/vendor/ambientcg/grass007/LICENSE.txt" -o assets/terrain/LICENSE.txt
           test -s assets/character/night-striker.glb
           test -s assets/terrain/grass-color.jpg
           test -s assets/terrain/grass-normal.jpg
