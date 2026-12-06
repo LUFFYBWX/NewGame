@@ -180,6 +180,7 @@ func _physics_process(delta: float) -> void:
 	player.floor_snap_length = 0.45
 	player.safe_margin = 0.08
 	player.move_and_slide()
+	_animate_character_skeleton(moving)
 	if player.global_position.y < -30.0:
 		player.global_position = Vector3(player.global_position.x, 3.0, player.global_position.z)
 		player.velocity = Vector3.ZERO
@@ -313,41 +314,8 @@ func _build_player() -> void:
 	collider.position.y = 0.86
 	player.add_child(collider)
 
-	# Modelo humanoide Quaternius CC0, com fallback visual caso o recurso falhe.
-	var visual := Node3D.new()
-	visual.name = "CharacterVisual"
-	player.add_child(visual)
-	var character_scene := load("res://assets/character/night-striker.glb") as PackedScene
-	if character_scene != null:
-		var character_instance := character_scene.instantiate() as Node3D
-		character_instance.name = "QuaterniusHero"
-		character_instance.scale = Vector3.ONE
-		visual.add_child(character_instance)
-		character_animation_player = _find_animation_player(character_instance)
-		character_skeleton = _find_skeleton(character_instance)
-		if character_animation_player != null:
-			character_animation_player.active = true
-			var clips := character_animation_player.get_animation_list()
-			for clip in clips:
-				var key := String(clip).to_lower()
-				if character_idle_clip.is_empty() and (key.contains("idle") or key.contains("stand")):
-					character_idle_clip = String(clip)
-				if character_walk_clip.is_empty() and (key.contains("walk") or key.contains("run") or key.contains("jog")):
-					character_walk_clip = String(clip)
-			if character_idle_clip.is_empty() and clips.size() > 0:
-				character_idle_clip = String(clips[0])
-			if character_walk_clip.is_empty() and clips.size() > 1:
-				character_walk_clip = String(clips[1])
-			if not character_idle_clip.is_empty():
-				character_animation_player.play(character_idle_clip)
-			else:
-				push_warning("O modelo não contém animação de repouso.")
-	else:
-		push_warning("Modelo Quaternius não encontrado; usando personagem de segurança.")
-		_capsule_part(visual, Vector3(0, 1.02, 0), 0.34, 0.72, Color("#315b83"))
-		_part(visual, SphereMesh.new(), Vector3(0, 1.67, 0), Vector3(0.43, 0.46, 0.40), Color("#d9a77e"))
-		_make_limb(visual, Vector3(-0.17, 0.68, 0), 0.16, 0.72, Color("#344052"))
-		_make_limb(visual, Vector3(0.17, 0.68, 0), 0.16, 0.72, Color("#344052"))
+	# Personagem procedural articulado: evita depender de um GLB em pose T ou sem clips.
+	_build_procedural_hero(visual)
 
 	camera_pivot = Node3D.new()
 	camera_pivot.name = "CameraPivot"
@@ -382,20 +350,30 @@ func _find_skeleton(node: Node) -> Skeleton3D:
 			return found
 	return null
 
+func _build_procedural_hero(visual: Node3D) -> void:
+	# Silhueta humanoide compacta, com braços junto ao tronco e articulações reais.
+	_capsule_part(visual, Vector3(0, 1.20, 0), 0.27, 0.78, Color("#315b83"))
+	_part(visual, SphereMesh.new(), Vector3(0, 1.88, 0), Vector3(0.31, 0.34, 0.30), Color("#d9a77e"))
+	# Cabelo e botas dão leitura visual sem aumentar muito o custo.
+	_part(visual, SphereMesh.new(), Vector3(0, 2.02, -0.035), Vector3(0.33, 0.20, 0.32), Color("#49352f"))
+	left_leg_pivot = _make_limb(visual, Vector3(-0.15, 0.88, 0), 0.115, 0.82, Color("#344052"))
+	right_leg_pivot = _make_limb(visual, Vector3(0.15, 0.88, 0), 0.115, 0.82, Color("#344052"))
+	left_arm_pivot = _make_limb(visual, Vector3(-0.34, 1.48, 0), 0.095, 0.68, Color("#315b83"))
+	right_arm_pivot = _make_limb(visual, Vector3(0.34, 1.48, 0), 0.095, 0.68, Color("#315b83"))
+	left_arm_pivot.rotation.z = deg_to_rad(-9.0)
+	right_arm_pivot.rotation.z = deg_to_rad(9.0)
+
 func _animate_character_skeleton(moving: bool) -> void:
-	if character_skeleton == null:
-		return
-	var swing := sin(walk_cycle) * (0.48 if moving else 0.0)
-	var pairs := [
-		["LeftUpLeg", swing], ["RightUpLeg", -swing],
-		["LeftArm", -swing * 0.65], ["RightArm", swing * 0.65],
-		["thigh_l", swing], ["thigh_r", -swing],
-		["upperarm_l", -swing * 0.65], ["upperarm_r", swing * 0.65]
-	]
-	for pair in pairs:
-		var bone_index := character_skeleton.find_bone(pair[0])
-		if bone_index >= 0:
-			character_skeleton.set_bone_pose_rotation(bone_index, Quaternion(Vector3.RIGHT, float(pair[1])))
+	var swing := sin(walk_cycle) * (0.58 if moving else 0.0)
+	var settle := 1.0 - exp(-12.0 * get_physics_process_delta_time())
+	if is_instance_valid(left_leg_pivot):
+		left_leg_pivot.rotation.x = lerp_angle(left_leg_pivot.rotation.x, swing, settle)
+	if is_instance_valid(right_leg_pivot):
+		right_leg_pivot.rotation.x = lerp_angle(right_leg_pivot.rotation.x, -swing, settle)
+	if is_instance_valid(left_arm_pivot):
+		left_arm_pivot.rotation.x = lerp_angle(left_arm_pivot.rotation.x, -swing * 0.72, settle)
+	if is_instance_valid(right_arm_pivot):
+		right_arm_pivot.rotation.x = lerp_angle(right_arm_pivot.rotation.x, swing * 0.72, settle)
 
 func _make_limb(parent: Node3D, pivot_position: Vector3, radius: float, length: float, color: Color) -> Node3D:
 	var pivot := Node3D.new()
