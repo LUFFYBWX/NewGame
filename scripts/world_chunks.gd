@@ -91,6 +91,7 @@ func _build_terrain(root: Node3D, coord: Vector2i) -> void:
 	material.albedo_texture = load("res://assets/terrain/grass-color.jpg") as Texture2D
 	material.normal_enabled = true
 	material.normal_texture = load("res://assets/terrain/grass-normal.jpg") as Texture2D
+	material.roughness_texture = load("res://assets/terrain/grass-roughness.jpg") as Texture2D
 	material.roughness = 0.94
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	material.uv1_scale = Vector3(7.0, 7.0, 1.0)
