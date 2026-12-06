@@ -96,8 +96,8 @@ var character_animation_player: AnimationPlayer
 var character_skeleton: Skeleton3D
 var character_idle_clip := ""
 var character_walk_clip := ""
-var camera_sensitivity := 0.0042
-var camera_smoothing := 16.0
+var camera_sensitivity := 0.0032
+var camera_smoothing := 22.0
 
 func _ready() -> void:
 	randomize()
@@ -107,7 +107,7 @@ func _ready() -> void:
 	world_chunks.name = "WorldChunks"
 	add_child(world_chunks)
 	world_chunks.update_around(player)
-	player.global_position.y = world_chunks.height_at(player.global_position.x, player.global_position.z) + 1.45
+	player.global_position.y = world_chunks.height_at(player.global_position.x, player.global_position.z) + 0.08
 	_build_hud()
 	_refresh_inventory()
 	_update_hud()
@@ -167,8 +167,7 @@ func _physics_process(delta: float) -> void:
 		var desired_clip := character_walk_clip if moving else character_idle_clip
 		if not desired_clip.is_empty() and character_animation_player.current_animation != desired_clip:
 			character_animation_player.play(desired_clip, 0.18)
-	if is_instance_valid(character_skeleton) and (character_animation_player == null or character_walk_clip.is_empty()):
-		_animate_character_skeleton(moving)
+
 	player.velocity.y -= 22.0 * delta
 	player.floor_snap_length = 0.45
 	player.safe_margin = 0.08
@@ -207,7 +206,7 @@ func _rotate_camera(pos: Vector2) -> void:
 	if not is_instance_valid(camera_pivot):
 		return
 	camera_target_yaw = wrapf(camera_target_yaw - delta_pos.x * camera_sensitivity, -TAU, TAU)
-	camera_target_pitch = clampf(camera_target_pitch - delta_pos.y * camera_sensitivity * 0.72, deg_to_rad(-52.0), deg_to_rad(-12.0))
+	camera_target_pitch = clampf(camera_target_pitch - delta_pos.y * camera_sensitivity * 0.65, deg_to_rad(-38.0), deg_to_rad(-8.0))
 
 func _build_world() -> void:
 	var env := WorldEnvironment.new()
@@ -297,7 +296,7 @@ func _add_rock(at: Vector3) -> void:
 func _build_player() -> void:
 	player = CharacterBody3D.new()
 	player.name = "Aventureiro"
-	player.position = Vector3(12, 1.1, 12)
+	player.position = Vector3(12, 0.08, 12)
 	var collider := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.34
@@ -314,19 +313,13 @@ func _build_player() -> void:
 	if character_scene != null:
 		var character_instance := character_scene.instantiate() as Node3D
 		character_instance.name = "QuaterniusHero"
-		character_instance.scale = Vector3.ONE * 1.0
+		character_instance.scale = Vector3.ONE
 		visual.add_child(character_instance)
 		character_animation_player = _find_animation_player(character_instance)
 		character_skeleton = _find_skeleton(character_instance)
 		if character_animation_player != null:
-			for clip in character_animation_player.get_animation_list():
-				var clip_lower := clip.to_lower()
-				if character_idle_clip.is_empty() and ("idle" in clip_lower):
-					character_idle_clip = clip
-				if character_walk_clip.is_empty() and ("walk" in clip_lower or "jog" in clip_lower):
-					character_walk_clip = clip
-			if not character_idle_clip.is_empty():
-				character_animation_player.play(character_idle_clip)
+			character_animation_player.stop()
+			character_animation_player.active = false
 	else:
 		push_warning("Modelo Quaternius não encontrado; usando personagem de segurança.")
 		_capsule_part(visual, Vector3(0, 1.02, 0), 0.34, 0.72, Color("#315b83"))
@@ -336,14 +329,14 @@ func _build_player() -> void:
 
 	camera_pivot = Node3D.new()
 	camera_pivot.name = "CameraPivot"
-	camera_pivot.position = Vector3(0, 1.65, 0)
+	camera_pivot.position = Vector3(0, 1.45, 0)
 	player.add_child(camera_pivot)
 	var camera := Camera3D.new()
-	camera.position = Vector3(0, 2.15, 6.2)
-	camera_pitch = deg_to_rad(-24.0)
+	camera.position = Vector3(0, 1.0, 3.8)
+	camera_pitch = deg_to_rad(-18.0)
 	camera.rotation = Vector3(camera_pitch, 0, 0)
 	camera.current = true
-	camera.fov = 68
+	camera.fov = 62
 	camera_target_yaw = 0.0
 	camera_target_pitch = camera_pitch
 	camera_pivot.add_child(camera)
