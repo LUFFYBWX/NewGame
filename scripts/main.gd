@@ -32,7 +32,7 @@ class VirtualJoystick extends Control:
 			if event.pressed and pointer == -1:
 				pointer = event.index
 				active = true
-				_update_axis(make_input_local(event).position)
+				_update_axis(event.position)
 			elif not event.pressed and event.index == pointer:
 				pointer = -1
 				active = false
@@ -40,17 +40,17 @@ class VirtualJoystick extends Control:
 				direction_changed.emit(axis)
 				queue_redraw()
 		elif event is InputEventScreenDrag and event.index == pointer:
-			_update_axis(make_input_local(event).position)
+			_update_axis(event.position)
 		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 			active = event.pressed
 			if active:
-				_update_axis(make_input_local(event).position)
+				_update_axis(event.position)
 			else:
 				axis = Vector2.ZERO
 				direction_changed.emit(axis)
 				queue_redraw()
 		elif event is InputEventMouseMotion and active:
-			_update_axis(make_input_local(event).position)
+			_update_axis(event.position)
 	func _update_axis(point: Vector2) -> void:
 		base_radius = minf(size.x, size.y) * 0.40
 		var offset := point - size * 0.5
