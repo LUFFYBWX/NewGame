@@ -324,39 +324,18 @@ func _build_player() -> void:
 	player.floor_max_angle = deg_to_rad(52.0)
 	var collider := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
-	cap.radius = 0.34
-	cap.height = 1.72
+	cap.radius = 0.31
+	cap.height = 2.02
 	collider.shape = cap
-	collider.position.y = 0.86
+	collider.position.y = 1.01
 	player.add_child(collider)
 
 	var visual := Node3D.new()
 	visual.name = "CharacterVisual"
 	player.add_child(visual)
 
-	# Usa o humanoide real baixado no workflow. O boneco procedural fica apenas como fallback.
-	var character_scene := load("res://assets/character/night-striker.glb") as PackedScene
-	if character_scene != null:
-		var character_instance := character_scene.instantiate() as Node3D
-		if character_instance != null:
-			character_instance.name = "HumanoidModel"
-			visual.add_child(character_instance)
-			character_animation_player = _find_animation_player(character_instance)
-			character_skeleton = _find_skeleton(character_instance)
-			if character_animation_player != null:
-				var animation_names := character_animation_player.get_animation_list()
-				for animation_name in animation_names:
-					var normalized := String(animation_name).to_lower()
-					if character_idle_clip.is_empty() and (normalized.contains("idle") or normalized.contains("stand")):
-						character_idle_clip = animation_name
-					if character_walk_clip.is_empty() and (normalized.contains("walk") or normalized.contains("run")):
-						character_walk_clip = animation_name
-				if not character_idle_clip.is_empty():
-					character_animation_player.play(character_idle_clip)
-		else:
-			_build_procedural_hero(visual)
-	else:
-		_build_procedural_hero(visual)
+	# Personagem original estilizado: proporções de fantasia/anime, sem depender de um GLB externo.
+	_build_procedural_hero(visual)
 
 	camera_pivot = Node3D.new()
 	camera_pivot.name = "CameraPivot"
@@ -406,17 +385,44 @@ func _find_skeleton(node: Node) -> Skeleton3D:
 	return null
 
 func _build_procedural_hero(visual: Node3D) -> void:
-	# Silhueta humanoide compacta, com braços junto ao tronco e articulações reais.
-	_capsule_part(visual, Vector3(0, 1.20, 0), 0.27, 0.78, Color("#315b83"))
-	_part(visual, SphereMesh.new(), Vector3(0, 1.88, 0), Vector3(0.31, 0.34, 0.30), Color("#d9a77e"))
-	# Cabelo e botas dão leitura visual sem aumentar muito o custo.
-	_part(visual, SphereMesh.new(), Vector3(0, 2.02, -0.035), Vector3(0.33, 0.20, 0.32), Color("#49352f"))
-	left_leg_pivot = _make_limb(visual, Vector3(-0.15, 0.88, 0), 0.115, 0.82, Color("#344052"))
-	right_leg_pivot = _make_limb(visual, Vector3(0.15, 0.88, 0), 0.115, 0.82, Color("#344052"))
-	left_arm_pivot = _make_limb(visual, Vector3(-0.34, 1.48, 0), 0.095, 0.68, Color("#315b83"))
-	right_arm_pivot = _make_limb(visual, Vector3(0.34, 1.48, 0), 0.095, 0.68, Color("#315b83"))
-	left_arm_pivot.rotation.z = deg_to_rad(-9.0)
-	right_arm_pivot.rotation.z = deg_to_rad(9.0)
+	# Corpo pequeno, cabeça expressiva, cabelo em mechas, cachecol e roupa de aventureiro.
+	visual.position.y = -0.02
+	_capsule_part(visual, Vector3(0, 1.12, 0), 0.255, 0.72, Color("#315a83"))
+	_part(visual, SphereMesh.new(), Vector3(0, 1.52, 0.015), Vector3(0.31, 0.25, 0.27), Color("#d9a36f"))
+	# Cabeça e pescoço
+	_capsule_part(visual, Vector3(0, 1.64, 0), 0.105, 0.24, Color("#e5b98e"))
+	_part(visual, SphereMesh.new(), Vector3(0, 2.02, -0.015), Vector3(0.32, 0.38, 0.30), Color("#e5b98e"))
+	# Cabelo castanho escuro, franja e mechas laterais
+	_part(visual, SphereMesh.new(), Vector3(0, 2.16, 0.035), Vector3(0.36, 0.22, 0.34), Color("#392a2b"))
+	_part(visual, SphereMesh.new(), Vector3(-0.22, 2.02, -0.015), Vector3(0.12, 0.22, 0.22), Color("#392a2b"))
+	_part(visual, SphereMesh.new(), Vector3(0.22, 2.02, -0.015), Vector3(0.12, 0.22, 0.22), Color("#392a2b"))
+	_part(visual, SphereMesh.new(), Vector3(-0.12, 2.11, -0.245), Vector3(0.14, 0.15, 0.12), Color("#493234"))
+	_part(visual, SphereMesh.new(), Vector3(0.08, 2.12, -0.25), Vector3(0.16, 0.14, 0.12), Color("#493234"))
+	# Olhos grandes e sobrancelhas, na frente do rosto (-Z)
+	_part(visual, SphereMesh.new(), Vector3(-0.115, 2.015, -0.267), Vector3(0.043, 0.064, 0.025), Color("#f7f0dc"))
+	_part(visual, SphereMesh.new(), Vector3(0.115, 2.015, -0.267), Vector3(0.043, 0.064, 0.025), Color("#f7f0dc"))
+	_part(visual, SphereMesh.new(), Vector3(-0.108, 2.012, -0.29), Vector3(0.023, 0.045, 0.018), Color("#4a7890"))
+	_part(visual, SphereMesh.new(), Vector3(0.122, 2.012, -0.29), Vector3(0.023, 0.045, 0.018), Color("#4a7890"))
+	_part(visual, SphereMesh.new(), Vector3(-0.108, 2.012, -0.305), Vector3(0.010, 0.026, 0.012), Color("#17232d"))
+	_part(visual, SphereMesh.new(), Vector3(0.122, 2.012, -0.305), Vector3(0.010, 0.026, 0.012), Color("#17232d"))
+	# Cachecol vermelho e pequeno manto
+	_part(visual, SphereMesh.new(), Vector3(0, 1.72, -0.015), Vector3(0.30, 0.105, 0.29), Color("#a94f50"))
+	_part(visual, SphereMesh.new(), Vector3(0.12, 1.48, 0.20), Vector3(0.22, 0.42, 0.10), Color("#70445b"))
+	# Cinto e fivela
+	_part(visual, SphereMesh.new(), Vector3(0, 1.02, -0.012), Vector3(0.27, 0.07, 0.25), Color("#60432f"))
+	_part(visual, BoxMesh.new(), Vector3(0, 1.02, -0.255), Vector3(0.11, 0.10, 0.035), Color("#e2bd72"))
+	# Pernas articuladas e botas
+	left_leg_pivot = _make_limb(visual, Vector3(-0.14, 0.78, 0), 0.105, 0.68, Color("#344052"))
+	right_leg_pivot = _make_limb(visual, Vector3(0.14, 0.78, 0), 0.105, 0.68, Color("#344052"))
+	_capsule_part(left_leg_pivot, Vector3(0, -0.29, -0.055), 0.115, 0.24, Color("#6b4938"))
+	_capsule_part(right_leg_pivot, Vector3(0, -0.29, -0.055), 0.115, 0.24, Color("#6b4938"))
+	# Braços com mangas e luvas
+	left_arm_pivot = _make_limb(visual, Vector3(-0.32, 1.42, 0), 0.095, 0.57, Color("#315a83"))
+	right_arm_pivot = _make_limb(visual, Vector3(0.32, 1.42, 0), 0.095, 0.57, Color("#315a83"))
+	left_arm_pivot.rotation.z = deg_to_rad(-12.0)
+	right_arm_pivot.rotation.z = deg_to_rad(12.0)
+	_capsule_part(left_arm_pivot, Vector3(0, -0.27, -0.01), 0.082, 0.18, Color("#d9a36f"))
+	_capsule_part(right_arm_pivot, Vector3(0, -0.27, -0.01), 0.082, 0.18, Color("#d9a36f"))
 
 func _animate_character_skeleton(moving: bool) -> void:
 	var swing := sin(walk_cycle) * (0.58 if moving else 0.0)
