@@ -87,38 +87,13 @@ func _build_terrain(root: Node3D, coord: Vector2i) -> void:
 	var mesh := st.commit()
 	if mesh == null:
 		return
-	var material := ShaderMaterial.new()
-	material.shader = Shader.new()
-	material.shader.code = """
-shader_type spatial;
-render_mode diffuse_burley, specular_schlick_ggx;
-varying vec3 world_pos;
-void vertex() {
-	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-}
-float hash21(vec2 p) {
-	p = fract(p * vec2(123.34, 456.21));
-	p += dot(p, p + 45.32);
-	return fract(p.x * p.y);
-}
-void fragment() {
-	vec2 p = world_pos.xz * 1.65;
-	vec2 cell = floor(p);
-	vec2 f = fract(p);
-	float n = hash21(cell);
-	float broad = sin(world_pos.x * 0.17 + sin(world_pos.z * 0.13)) * 0.5 + 0.5;
-	float blade = smoothstep(0.46, 0.0, abs(f.x - (0.35 + 0.22 * n + 0.08 * sin(f.y * 9.0 + n * 6.28))));
-	float fleck = step(0.91, hash21(cell + 17.0));
-	vec3 deep = vec3(0.075, 0.19, 0.075);
-	vec3 grass = vec3(0.19, 0.36, 0.105);
-	vec3 light_grass = vec3(0.34, 0.47, 0.16);
-	vec3 col = mix(deep, grass, 0.52 + broad * 0.22 + (n - 0.5) * 0.2);
-	col = mix(col, light_grass, blade * 0.48);
-	col = mix(col, vec3(0.43, 0.40, 0.20), fleck * 0.18);
-	ALBEDO = col;
-	ROUGHNESS = 0.96;
-}
-"""
+	var material := StandardMaterial3D.new()
+	material.albedo_texture = load("res://assets/terrain/grass-color.jpg") as Texture2D
+	material.normal_enabled = true
+	material.normal_texture = load("res://assets/terrain/grass-normal.jpg") as Texture2D
+	material.roughness = 0.94
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	material.uv1_scale = Vector3(7.0, 7.0, 1.0)
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mesh.surface_set_material(0, material)
 	var body := StaticBody3D.new()
@@ -133,10 +108,13 @@ void fragment() {
 
 func _add_triangle(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, tint: Color) -> void:
 	st.set_color(tint)
+	st.set_uv(Vector2(a.x / 3.0, a.z / 3.0))
 	st.add_vertex(a)
 	st.set_color(tint)
+	st.set_uv(Vector2(b.x / 3.0, b.z / 3.0))
 	st.add_vertex(b)
 	st.set_color(tint)
+	st.set_uv(Vector2(c.x / 3.0, c.z / 3.0))
 	st.add_vertex(c)
 
 func _ground_color(x: int, z: int) -> Color:
