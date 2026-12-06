@@ -18,7 +18,7 @@ class VirtualJoystick extends Control:
 	var base_radius := 66.0
 	var knob_radius := 27.0
 	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_STOP
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		queue_redraw()
 	func _draw() -> void:
 		var center := size * 0.5
@@ -27,30 +27,9 @@ class VirtualJoystick extends Control:
 		draw_arc(center, base_radius, 0, TAU, 64, Color(0.85,0.78,0.62,0.7), 3.0)
 		draw_circle(center + axis * (base_radius * 0.62), knob_radius, Color(0.78,0.67,0.48,0.92))
 		draw_arc(center + axis * (base_radius * 0.62), knob_radius, 0, TAU, 48, Color(1,0.94,0.8,0.9), 2.0)
-	func _gui_input(event: InputEvent) -> void:
-		if event is InputEventScreenTouch:
-			if event.pressed and pointer == -1:
-				pointer = event.index
-				active = true
-				_update_axis(event.position)
-			elif not event.pressed and event.index == pointer:
-				pointer = -1
-				active = false
-				axis = Vector2.ZERO
-				direction_changed.emit(axis)
-				queue_redraw()
-		elif event is InputEventScreenDrag and event.index == pointer:
-			_update_axis(event.position)
-		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-			active = event.pressed
-			if active:
-				_update_axis(event.position)
-			else:
-				axis = Vector2.ZERO
-				direction_changed.emit(axis)
-				queue_redraw()
-		elif event is InputEventMouseMotion and active:
-			_update_axis(event.position)
+	func _gui_input(_event: InputEvent) -> void:
+		pass
+
 	func _update_axis(point: Vector2) -> void:
 		base_radius = minf(size.x, size.y) * 0.40
 		var offset := point - size * 0.5
@@ -164,7 +143,7 @@ func _input(event: InputEvent) -> void:
 func _update_mobile_stick(viewport_position: Vector2) -> void:
 	if not is_instance_valid(joystick):
 		return
-	var local_position := joystick.get_global_transform().affine_inverse() * viewport_position
+	var local_position := joystick.get_global_transform_with_canvas().affine_inverse() * viewport_position
 	var radius := minf(joystick.size.x, joystick.size.y) * 0.40
 	var offset := (local_position - joystick.size * 0.5) / maxf(radius, 1.0)
 	var strength := offset.length()
@@ -213,14 +192,7 @@ func _physics_process(delta: float) -> void:
 	player.safe_margin = 0.015
 	var position_before_move := player.global_position
 	player.move_and_slide()
-	# Fallback: evita travamento horizontal quando a colisão do terreno bloqueia o corpo.
-	if moving:
-		var horizontal_delta := Vector2(player.global_position.x - position_before_move.x, player.global_position.z - position_before_move.z)
-		if horizontal_delta.length() < 0.0005:
-			var fallback_position := position_before_move + movement * 4.2 * delta
-			var ground_height: float = float(world_chunks.height_at(fallback_position.x, fallback_position.z))
-			player.global_position = Vector3(fallback_position.x, ground_height + 0.88, fallback_position.z)
-			player.velocity.y = 0.0
+	# A física do terreno controla o contato com o chão; não teleporta o jogador.
 	_animate_character_skeleton(moving)
 	if player.global_position.y < -30.0:
 		player.global_position = Vector3(player.global_position.x, 3.0, player.global_position.z)
