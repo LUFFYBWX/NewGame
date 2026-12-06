@@ -218,7 +218,7 @@ func _physics_process(delta: float) -> void:
 		var horizontal_delta := Vector2(player.global_position.x - position_before_move.x, player.global_position.z - position_before_move.z)
 		if horizontal_delta.length() < 0.0005:
 			var fallback_position := position_before_move + movement * 4.2 * delta
-			var ground_height := world_chunks.height_at(fallback_position.x, fallback_position.z)
+			var ground_height: float = float(world_chunks.height_at(fallback_position.x, fallback_position.z))
 			player.global_position = Vector3(fallback_position.x, ground_height + 0.88, fallback_position.z)
 			player.velocity.y = 0.0
 	_animate_character_skeleton(moving)
