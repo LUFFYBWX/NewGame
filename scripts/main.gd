@@ -22,10 +22,11 @@ class VirtualJoystick extends Control:
 		queue_redraw()
 	func _draw() -> void:
 		var center := size * 0.5
+		base_radius = minf(size.x, size.y) * 0.40
 		draw_circle(center, base_radius, Color(0.035,0.045,0.06,0.58))
 		draw_arc(center, base_radius, 0, TAU, 64, Color(0.85,0.78,0.62,0.7), 3.0)
-		draw_circle(center + axis * 43.0, knob_radius, Color(0.78,0.67,0.48,0.92))
-		draw_arc(center + axis * 43.0, knob_radius, 0, TAU, 48, Color(1,0.94,0.8,0.9), 2.0)
+		draw_circle(center + axis * (base_radius * 0.62), knob_radius, Color(0.78,0.67,0.48,0.92))
+		draw_arc(center + axis * (base_radius * 0.62), knob_radius, 0, TAU, 48, Color(1,0.94,0.8,0.9), 2.0)
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventScreenTouch:
 			if event.pressed and pointer == -1:
@@ -51,7 +52,14 @@ class VirtualJoystick extends Control:
 		elif event is InputEventMouseMotion and active:
 			_update_axis(event.position)
 	func _update_axis(point: Vector2) -> void:
-		axis = ((point - size * 0.5) / base_radius).limit_length()
+		base_radius = minf(size.x, size.y) * 0.40
+		var offset := point - size * 0.5
+		var deadzone := 0.12
+		axis = (offset / base_radius).limit_length()
+		if axis.length() < deadzone:
+			axis = Vector2.ZERO
+		else:
+			axis = axis.normalized() * ((axis.length() - deadzone) / (1.0 - deadzone))
 		direction_changed.emit(axis)
 		queue_redraw()
 
@@ -112,7 +120,7 @@ func _ready() -> void:
 	_refresh_inventory()
 	_update_hud()
 
-func _unhandled_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
 	if inventory_panel != null and inventory_panel.visible:
 		return
 	if event is InputEventScreenTouch:
@@ -192,7 +200,7 @@ func _physics_process(delta: float) -> void:
 func _camera_touch_allowed(pos: Vector2) -> bool:
 	var viewport_size := get_viewport().get_visible_rect().size
 	# Keep the lower-left joystick and lower-right action buttons dedicated to their controls.
-	if pos.x < viewport_size.x * 0.43 and pos.y > viewport_size.y * 0.57:
+	if pos.x < viewport_size.x * 0.46:
 		return false
 	if pos.x > viewport_size.x * 0.70 and pos.y > viewport_size.y * 0.58:
 		return false
@@ -318,8 +326,22 @@ func _build_player() -> void:
 		character_animation_player = _find_animation_player(character_instance)
 		character_skeleton = _find_skeleton(character_instance)
 		if character_animation_player != null:
-			character_animation_player.stop()
-			character_animation_player.active = false
+			character_animation_player.active = true
+			var clips := character_animation_player.get_animation_list()
+			for clip in clips:
+				var key := String(clip).to_lower()
+				if character_idle_clip.is_empty() and (key.contains("idle") or key.contains("stand")):
+					character_idle_clip = String(clip)
+				if character_walk_clip.is_empty() and (key.contains("walk") or key.contains("run") or key.contains("jog")):
+					character_walk_clip = String(clip)
+			if character_idle_clip.is_empty() and clips.size() > 0:
+				character_idle_clip = String(clips[0])
+			if character_walk_clip.is_empty() and clips.size() > 1:
+				character_walk_clip = String(clips[1])
+			if not character_idle_clip.is_empty():
+				character_animation_player.play(character_idle_clip)
+			else:
+				push_warning("O modelo não contém animação de repouso.")
 	else:
 		push_warning("Modelo Quaternius não encontrado; usando personagem de segurança.")
 		_capsule_part(visual, Vector3(0, 1.02, 0), 0.34, 0.72, Color("#315b83"))
@@ -497,8 +519,8 @@ func _build_hud() -> void:
 
 	joystick=VirtualJoystick.new()
 	joystick.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	joystick.position=Vector2(22,-176)
-	joystick.size=Vector2(150,150)
+	joystick.position=Vector2(24,-190)
+	joystick.size=Vector2(176,176)
 	joystick.z_index=5
 	joystick.direction_changed.connect(func(v:Vector2): mobile_direction=v)
 	root.add_child(joystick)
