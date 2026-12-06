@@ -112,6 +112,21 @@ jobs:
           print(f"Assets Quaternius instalados: {len(list(target.iterdir()))} arquivos")
           PY
 
+      - name: Baixar personagem humanoide e textura PBR de grama (CC0)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p assets/character assets/terrain
+          curl -fL --retry 3 "https://raw.githubusercontent.com/Seyamalam/blood-league-kickoff/main/public/assets/vendor/quaternius/night-striker.glb" -o assets/character/night-striker.glb
+          curl -fL --retry 3 "https://raw.githubusercontent.com/Seyamalam/blood-league-kickoff/main/public/assets/vendor/quaternius/LICENSE-BASE-CHARACTERS.txt" -o assets/character/LICENSE-BASE-CHARACTERS.txt
+          curl -fL --retry 3 "https://raw.githubusercontent.com/Seyamalam/blood-league-kickoff/main/public/assets/vendor/ambientcg/grass007/color.jpg" -o assets/terrain/grass-color.jpg
+          curl -fL --retry 3 "https://raw.githubusercontent.com/Seyamalam/blood-league-kickoff/main/public/assets/vendor/ambientcg/grass007/normal-gl.jpg" -o assets/terrain/grass-normal.jpg
+          curl -fL --retry 3 "https://raw.githubusercontent.com/Seyamalam/blood-league-kickoff/main/public/assets/vendor/ambientcg/grass007/roughness.jpg" -o assets/terrain/grass-roughness.jpg
+          test -s assets/character/night-striker.glb
+          test -s assets/terrain/grass-color.jpg
+          test -s assets/terrain/grass-normal.jpg
+          sha256sum assets/character/night-striker.glb assets/terrain/grass-color.jpg assets/terrain/grass-normal.jpg
+
       - name: Validar projeto Godot
         shell: bash
         run: |
