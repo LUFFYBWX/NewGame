@@ -167,7 +167,7 @@ func _physics_process(delta: float) -> void:
 		var desired_clip := character_walk_clip if moving else character_idle_clip
 		if not desired_clip.is_empty() and character_animation_player.current_animation != desired_clip:
 			character_animation_player.play(desired_clip, 0.18)
-	if is_instance_valid(character_skeleton) and character_animation_player == null:
+	if is_instance_valid(character_skeleton) and (character_animation_player == null or character_walk_clip.is_empty()):
 		_animate_character_skeleton(moving)
 	player.velocity.y -= 22.0 * delta
 	player.floor_snap_length = 0.45
