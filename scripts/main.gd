@@ -69,6 +69,7 @@ var camera_pitch := deg_to_rad(-24.0)
 var camera_target_pitch := deg_to_rad(-24.0)
 var camera_target_yaw := 0.0
 var camera_pointer := -1
+var move_pointer := -1
 var camera_last_pos := Vector2.ZERO
 var camera_dragging := false
 var chest: Node3D
@@ -126,16 +127,31 @@ func _input(event: InputEvent) -> void:
 	if inventory_panel != null and inventory_panel.visible:
 		return
 	if event is InputEventScreenTouch:
-		if event.pressed:
-			if camera_pointer == -1 and _camera_touch_allowed(event.position):
-				camera_pointer = event.index
-				camera_last_pos = event.position
+		var touch := event as InputEventScreenTouch
+		if touch.pressed:
+			if move_pointer == -1 and is_instance_valid(joystick) and joystick.get_global_rect().grow(28.0).has_point(touch.position):
+				move_pointer = touch.index
+				_update_mobile_stick(touch.position)
+			elif camera_pointer == -1 and _camera_touch_allowed(touch.position):
+				camera_pointer = touch.index
+				camera_last_pos = touch.position
 				camera_dragging = true
-		elif event.index == camera_pointer:
-			camera_pointer = -1
-			camera_dragging = false
-	elif event is InputEventScreenDrag and event.index == camera_pointer:
-		_rotate_camera(event.position)
+		else:
+			if touch.index == move_pointer:
+				move_pointer = -1
+				mobile_direction = Vector2.ZERO
+				if is_instance_valid(joystick):
+					joystick.axis = Vector2.ZERO
+					joystick.queue_redraw()
+			if touch.index == camera_pointer:
+				camera_pointer = -1
+				camera_dragging = false
+	elif event is InputEventScreenDrag:
+		var drag := event as InputEventScreenDrag
+		if drag.index == move_pointer:
+			_update_mobile_stick(drag.position)
+		elif drag.index == camera_pointer:
+			_rotate_camera(drag.position)
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed and _camera_touch_allowed(event.position):
 			camera_last_pos = event.position
@@ -144,6 +160,20 @@ func _input(event: InputEvent) -> void:
 			camera_dragging = false
 	elif event is InputEventMouseMotion and camera_dragging:
 		_rotate_camera(event.position)
+
+func _update_mobile_stick(viewport_position: Vector2) -> void:
+	if not is_instance_valid(joystick):
+		return
+	var local_position := joystick.get_global_transform().affine_inverse() * viewport_position
+	var radius := minf(joystick.size.x, joystick.size.y) * 0.40
+	var offset := (local_position - joystick.size * 0.5) / maxf(radius, 1.0)
+	var strength := offset.length()
+	if strength < 0.12:
+		mobile_direction = Vector2.ZERO
+	else:
+		mobile_direction = offset.normalized() * clampf((strength - 0.12) / 0.88, 0.0, 1.0)
+	joystick.axis = mobile_direction
+	joystick.queue_redraw()
 
 func _physics_process(delta: float) -> void:
 	world_time += delta
@@ -181,7 +211,16 @@ func _physics_process(delta: float) -> void:
 	player.velocity.y -= 22.0 * delta
 	player.floor_snap_length = 0.8
 	player.safe_margin = 0.015
+	var position_before_move := player.global_position
 	player.move_and_slide()
+	# Fallback: evita travamento horizontal quando a colisão do terreno bloqueia o corpo.
+	if moving:
+		var horizontal_delta := Vector2(player.global_position.x - position_before_move.x, player.global_position.z - position_before_move.z)
+		if horizontal_delta.length() < 0.0005:
+			var fallback_position := position_before_move + movement * 4.2 * delta
+			var ground_height := world_chunks.height_at(fallback_position.x, fallback_position.z)
+			player.global_position = Vector3(fallback_position.x, ground_height + 0.88, fallback_position.z)
+			player.velocity.y = 0.0
 	_animate_character_skeleton(moving)
 	if player.global_position.y < -30.0:
 		player.global_position = Vector3(player.global_position.x, 3.0, player.global_position.z)
